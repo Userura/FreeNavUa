@@ -16,9 +16,23 @@ adb install -r -t release-test/app-debug-androidTest.apk
 echo "test install exit=$?"
 adb shell dumpsys package ua.freenav.app | grep -E "versionName|versionCode|debuggable" | head -4
 
-adb shell am instrument -w -e class ua.freenav.app.EmulatorSmokeTest \
-  ua.freenav.app.test/androidx.test.runner.AndroidJUnitRunner > instrument.txt 2>&1
-tail -40 instrument.txt
+echo "== plain launch of the release app =="
+adb logcat -c
+timeout 180 adb shell am start -W -n ua.freenav.app/.MainActivity
+echo "launch exit=$?"
+sleep 45
+timeout 60 adb exec-out screencap -p > screen-release-launch.png
+adb logcat -d > logcat-launch.txt
+grep -E "FATAL|UnsatisfiedLink|libndk|ndk_translation|maplibre|MapLibre|Abort message|DEBUG   :" logcat-launch.txt | head -30
+adb shell pidof ua.freenav.app; echo "app pid exit=$?"
+adb shell am force-stop ua.freenav.app
+
+echo "== instrumented smoke test =="
+# Keep the output on the console and cap the run so a hung test cannot block the job.
+timeout -k 15 1500 adb shell am instrument -w -e class ua.freenav.app.EmulatorSmokeTest \
+  ua.freenav.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
+status=${PIPESTATUS[0]}
+echo "instrument exit=$status"
 if grep -q "FAILURES" instrument.txt || ! grep -q "OK (1 test)" instrument.txt; then
   status=1
 else
@@ -31,7 +45,7 @@ done
 
 # Fallback screenshot of the release app after the test.
 adb shell am force-stop ua.freenav.app
-adb shell am start -W -n ua.freenav.app/.MainActivity
+timeout 180 adb shell am start -W -n ua.freenav.app/.MainActivity
 sleep 30
 adb exec-out screencap -p > screen-after-test.png
 adb logcat -d > logcat.txt
