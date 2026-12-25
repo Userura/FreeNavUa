@@ -432,7 +432,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     shadowElevation = 6.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -442,18 +442,18 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         )
                         Text(
                             text = "Завантажте офлайн-карти один раз. Далі додаток працює без інтернету.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 6.dp)
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                         Button(
                             onClick = { showMaps = true },
                             shape = CircleShape,
                             modifier = Modifier
-                                .padding(top = 12.dp)
+                                .padding(top = 10.dp)
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp)
+                                .heightIn(min = 50.dp)
                                 .testTag("download_maps_btn")
                         ) {
                             Text("Завантажити карти", style = MaterialTheme.typography.titleMedium)
