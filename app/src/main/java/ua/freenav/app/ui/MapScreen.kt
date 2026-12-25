@@ -244,50 +244,6 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             }
         }
 
-        if (!mapsState.mapReady) {
-            // Above the bottom dashboard: otherwise the dashboard covers the button on small screens.
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .zIndex(1f)
-                    .padding(24.dp),
-                shape = RoundedCornerShape(36.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "Карту України не завантажено",
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "Завантажте офлайн-карти один раз. Далі додаток працює без інтернету.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                    Button(
-                        onClick = { showMaps = true },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .padding(top = 16.dp)
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .testTag("download_maps_btn")
-                    ) {
-                        Text("Завантажити карти", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        }
-
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 val view = mapViewHolder.value ?: return@LifecycleEventObserver
@@ -459,6 +415,49 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 20.dp, top = 4.dp)
                         )
+                    }
+                }
+            }
+
+            // Under the status card, above the dashboard: the dashboard buttons stay visible.
+            if (!mapsState.mapReady) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(36.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Карту України не завантажено",
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Завантажте офлайн-карти один раз. Далі додаток працює без інтернету.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        Button(
+                            onClick = { showMaps = true },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .padding(top = 12.dp)
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .testTag("download_maps_btn")
+                        ) {
+                            Text("Завантажити карти", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
             }
