@@ -13,6 +13,10 @@ object OfflineData {
     const val GRAPH_FILE = "roads.fnuag"
     const val SEARCH_FILE = "places.fnuai"
     private const val ASSET_MAP_SOURCE = "pmtiles://asset://offline/$MAP_FILE"
+    private const val ASSET_SPRITE = "asset://offline/sprites/light"
+    private const val ASSET_GLYPHS = "asset://offline/fonts/{fontstack}/{range}.pbf"
+    private const val SPRITES_DIR = "sprites"
+    private const val FONTS_DIR = "fonts"
     private const val STYLE_FILE = "style_map.json"
     private const val BLANK_STYLE =
         "{\"version\":8,\"sources\":{},\"layers\":[{\"id\":\"bg\",\"type\":\"background\",\"paint\":{\"background-color\":\"#e2dfda\"}}]}"
@@ -37,12 +41,38 @@ object OfflineData {
         val mapFile = File(dir, MAP_FILE)
         val target = File(dir, STYLE_FILE)
         val style = if (mapFile.isFile) {
+            // MapLibre reads sprites and fonts by random access; APK assets fail there,
+            // so copy them to app storage and reference them with file:// URLs.
+            val sprites = File(dir, SPRITES_DIR)
+            val fonts = File(dir, FONTS_DIR)
+            copyAssetDir(context, "$DIR/sprites", sprites)
+            copyAssetDir(context, "$DIR/fonts", fonts)
             context.assets.open("$DIR/style_light.json").bufferedReader().use { it.readText() }
                 .replace(ASSET_MAP_SOURCE, "pmtiles://file://${mapFile.absolutePath}")
+                .replace(ASSET_SPRITE, "file://${File(sprites, "light").absolutePath}")
+                .replace(ASSET_GLYPHS, "file://${fonts.absolutePath}/{fontstack}/{range}.pbf")
         } else {
             BLANK_STYLE
         }
         target.writeText(style)
         return "file://${target.absolutePath}"
+    }
+
+    /** Copies an asset directory with its files to app storage, once. */
+    private fun copyAssetDir(context: Context, assetPath: String, outDir: File) {
+        val marker = File(outDir, ".copied")
+        if (marker.isFile) return
+        outDir.mkdirs()
+        for (name in context.assets.list(assetPath).orEmpty()) {
+            val childAsset = "$assetPath/$name"
+            if (context.assets.list(childAsset).orEmpty().isNotEmpty()) {
+                copyAssetDir(context, childAsset, File(outDir, name))
+            } else {
+                context.assets.open(childAsset).use { input ->
+                    File(outDir, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
+        marker.writeText("1")
     }
 }
