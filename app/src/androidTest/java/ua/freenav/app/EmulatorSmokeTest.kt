@@ -1,6 +1,7 @@
 package ua.freenav.app
 
 import android.Manifest
+import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -11,6 +12,7 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertTrue
+import java.io.ByteArrayOutputStream
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,7 +78,8 @@ class EmulatorSmokeTest {
         clickText("Закрити")
         waitFor(30_000, "map card hidden") { !hasText("Карту України не завантажено") }
         waitText("Карти: завантажено · керувати", 30_000)
-        Thread.sleep(30_000) // let MapLibre load the style and draw tiles (slow without a GPU)
+        // MapLibre loads the style and draws tiles in the background (slow without a GPU).
+        waitFor(90_000, "map tiles on screen") { mapHasTiles() }
         capture("screen-map.png")
 
         // 6. Offline address search from the downloaded file.
@@ -183,6 +186,39 @@ class EmulatorSmokeTest {
             val h = device.displayHeight
             if (down) device.swipe(w / 2, (h * 0.72).toInt(), w / 2, (h * 0.32).toInt(), 25)
             else device.swipe(w / 2, (h * 0.32).toInt(), w / 2, (h * 0.72).toInt(), 25)
+        }
+    }
+
+    /** True when the visible map area is not just the plain style background. */
+    private fun mapHasTiles(): Boolean {
+        val png = runCatching { shellOut("screencap -p") }.getOrNull() ?: return false
+        val bitmap = BitmapFactory.decodeByteArray(png, 0, png.size) ?: return false
+        val top = bitmap.height * 20 / 100
+        val bottom = bitmap.height * 45 / 100
+        val colors = HashSet<Int>()
+        var nonBackground = 0
+        var total = 0
+        var y = top
+        while (y < bottom) {
+            var x = bitmap.width * 5 / 100
+            while (x < bitmap.width * 95 / 100) {
+                val color = bitmap.getPixel(x, y) and 0xFFFFFF
+                colors.add(color and 0xF8F8F8.toInt())
+                if (color != 0xCCCCCC) nonBackground++
+                total++
+                x += 8
+            }
+            y += 8
+        }
+        return colors.size >= 5 && nonBackground > total / 20
+    }
+
+    private fun shellOut(command: String): ByteArray {
+        val pfd = instrumentation.uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+            val out = ByteArrayOutputStream()
+            input.copyTo(out)
+            return out.toByteArray()
         }
     }
 

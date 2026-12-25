@@ -53,6 +53,12 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+
+    androidResources {
+        // MapLibre reads sprites, fonts and style JSON from APK assets by random access;
+        // compressed assets fail with "Could not read asset", so store them uncompressed.
+        noCompress += listOf("pbf", "json")
+    }
 }
 
 dependencies {
