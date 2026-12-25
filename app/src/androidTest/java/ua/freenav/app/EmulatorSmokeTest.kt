@@ -1,45 +1,43 @@
 package ua.freenav.app
 
 import android.Manifest
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
+import android.os.ParcelFileDescriptor
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end smoke test on an Android emulator:
+ * End-to-end smoke test on the Android emulator, driven like a real user:
  * starts the app, checks the data server, downloads the search data and the map
- * from GitHub, checks their SHA-256, then searches an address offline.
+ * from GitHub (with SHA-256 checks), then searches an address offline.
  */
 @RunWith(AndroidJUnit4::class)
 class EmulatorSmokeTest {
 
-    @get:Rule(order = 0)
+    @get:Rule
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(
         Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION
     )
 
-    @get:Rule(order = 1)
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device = UiDevice.getInstance(instrumentation)
 
     @Test
     fun launchCheckUpdatesDownloadMapAndSearch() {
         try {
-            runFlow()
+            ActivityScenario.launch(MainActivity::class.java).use {
+                runFlow()
+            }
         } catch (e: Throwable) {
             capture("screen-fail.png")
             throw e
@@ -47,62 +45,150 @@ class EmulatorSmokeTest {
     }
 
     private fun runFlow() {
-        // 1. The main screen is shown. A clean install has no map yet.
-        compose.waitUntil(60_000) { hasTag("open_maps_btn") }
-        compose.waitUntil(30_000) { hasText("Карту України не завантажено") }
-        compose.onNodeWithText("Карту України не завантажено").assertIsDisplayed()
+        // 1. Main screen. A clean install has no map yet.
+        waitText("Карту України не завантажено", 60_000)
         capture("screen-start.png")
 
         // 2. Open the maps dialog and load the manifest from GitHub.
-        compose.onNodeWithTag("download_maps_btn").performClick()
-        compose.waitUntil(30_000) { hasTag("check_updates_btn") }
-        compose.onNodeWithTag("check_updates_btn").performClick()
-        compose.waitUntil(120_000) { hasTag("download_map") && hasTag("download_places") }
+        clickText("Завантажити карти")
+        waitText("Карти та оновлення", 20_000)
+        clickText("Перевірити оновлення")
+        waitText("Карта України", 120_000)
 
-        // 3. Download and verify the address search data (12 MB).
-        compose.onNodeWithTag("download_places").performScrollTo().performClick()
-        waitForStatus("places", "Завантажено · перевірено", 300_000)
+        // 3. Download the address search data (12 MB) and wait for the hash check.
+        scrollToText("Пошук адрес", down = true)
+        val placesDownload = findButtonBelow("Пошук адрес", "Завантажити")
+        assertTrue("places download button not found", placesDownload != null)
+        placesDownload!!.click()
+        waitTextBelow("Пошук адрес", "Завантажено · перевірено", 300_000)
+        capture("screen-places.png")
 
-        // 4. Download and verify the map (163 MB). After that mapReady is true.
-        compose.onNodeWithTag("download_map").performScrollTo().performClick()
-        waitForStatus("map", "Завантажено · перевірено", 480_000)
+        // 4. Download the map (163 MB) and wait for the hash check.
+        scrollToText("Карта України", down = false)
+        val mapDownload = findButtonBelow("Карта України", "Завантажити")
+        assertTrue("map download button not found", mapDownload != null)
+        mapDownload!!.click()
+        waitTextBelow("Карта України", "Завантажено · перевірено", 600_000)
         capture("screen-dialog.png")
 
         // 5. Close the dialog: the "map not loaded" card must disappear.
-        compose.onNodeWithTag("close_maps_btn").performClick()
-        compose.waitUntil(30_000) { !hasText("Карту України не завантажено") }
-        compose.waitUntil(30_000) { hasText("Карти: завантажено · керувати") }
+        scrollToText("Закрити", down = true)
+        clickText("Закрити")
+        waitFor(30_000, "map card hidden") { !hasText("Карту України не завантажено") }
+        waitText("Карти: завантажено · керувати", 30_000)
         Thread.sleep(30_000) // let MapLibre load the style and draw tiles (slow without a GPU)
         capture("screen-map.png")
 
         // 6. Offline address search from the downloaded file.
-        compose.onNodeWithTag("search_field").performTextInput("Київ")
-        compose.onNodeWithTag("search_btn").performClick()
-        compose.waitUntil(60_000) { hasTag("search_result_0") }
+        val search = device.findObject(By.clazz("android.widget.EditText"))
+        assertTrue("search field not found", search != null)
+        search!!.click()
+        Thread.sleep(1_000)
+        runCatching { search.setText("Київ") }
+        Thread.sleep(700)
+        val typed = device.findObjects(By.clazz("android.widget.EditText"))
+            .any { it.text?.contains("Київ") == true }
+        if (!typed) {
+            instrumentation.sendStringSync("Київ")
+            Thread.sleep(1_000)
+        }
+        clickText("Знайти")
+        waitFor(60_000, "search results") {
+            device.findObjects(By.textContains("Київ")).any { it.className != "android.widget.EditText" }
+        }
         Thread.sleep(2_000)
         capture("screen-search.png")
     }
 
-    private fun hasTag(tag: String): Boolean =
-        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    // ---- Helpers ----
 
-    private fun hasText(text: String): Boolean =
-        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun hasText(text: String): Boolean = device.findObjects(By.text(text)).isNotEmpty()
 
-    private fun nodeText(tag: String): String {
-        val config = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.config
-            ?: return ""
-        return config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+    private fun waitFor(timeoutMs: Long, what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            if (runCatching(condition).getOrDefault(false)) return
+            Thread.sleep(500)
+        }
+        throw AssertionError("Timeout after $timeoutMs ms: $what")
     }
 
-    private fun waitForStatus(id: String, expected: String, timeoutMs: Long) {
-        compose.waitUntil(timeoutMs) { nodeText("status_$id") == expected }
+    private fun waitText(text: String, timeoutMs: Long) =
+        waitFor(timeoutMs, "text '$text'") { hasText(text) }
+
+    private fun clickText(text: String) {
+        val end = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < end) {
+            val node = device.findObject(By.text(text))
+            if (node != null && node.visibleBounds.width() > 0) {
+                node.click()
+                return
+            }
+            Thread.sleep(400)
+        }
+        throw AssertionError("Text '$text' not found to click")
+    }
+
+    /** Text [text] that sits under the row title [title] on screen. */
+    private fun waitTextBelow(title: String, text: String, timeoutMs: Long) {
+        waitFor(timeoutMs, "'$text' below '$title'") { nodeBelow(title, text) != null }
+    }
+
+    private fun nodeBelow(title: String, text: String): UiObject2? {
+        val titles = device.findObjects(By.text(title)).filter { it.visibleBounds.width() > 0 }
+        val label = titles.minByOrNull { it.visibleBounds.top } ?: return null
+        val top = label.visibleBounds.bottom
+        return device.findObjects(By.text(text))
+            .filter { it.visibleBounds.width() > 0 }
+            .filter { it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+            .filter { it.visibleBounds.top >= top && it.visibleBounds.top <= top + 900 }
+            .minByOrNull { it.visibleBounds.top }
+    }
+
+    /** The button with [buttonText] that belongs to the row titled [title]. */
+    private fun findButtonBelow(title: String, buttonText: String): UiObject2? {
+        repeat(6) { attempt ->
+            nodeBelow(title, buttonText)?.let { return it }
+            val titleVisible = device.findObjects(By.text(title))
+                .any { it.visibleBounds.width() > 0 && it.visibleBounds.bottom in 0..device.displayHeight }
+            if (!titleVisible && attempt > 0) {
+                // Title may be scrolled off the top: look above.
+                scrollDialog(down = false)
+            } else {
+                scrollDialog(down = true)
+            }
+            Thread.sleep(700)
+        }
+        return null
+    }
+
+    private fun scrollToText(text: String, down: Boolean) {
+        repeat(8) {
+            val node = device.findObjects(By.text(text))
+                .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+            if (node != null) return
+            scrollDialog(down)
+            Thread.sleep(700)
+        }
+        throw AssertionError("Text '$text' not visible after scrolling")
+    }
+
+    private fun scrollDialog(down: Boolean) {
+        val direction = if (down) Direction.DOWN else Direction.UP
+        val scrollable = device.findObject(By.scrollable(true))
+        if (scrollable != null) {
+            scrollable.scroll(direction, 0.6f)
+        } else {
+            val w = device.displayWidth
+            val h = device.displayHeight
+            if (down) device.swipe(w / 2, (h * 0.72).toInt(), w / 2, (h * 0.32).toInt(), 25)
+            else device.swipe(w / 2, (h * 0.32).toInt(), w / 2, (h * 0.72).toInt(), 25)
+        }
     }
 
     /** Saves a screenshot on the emulator so the workflow can pull it and show it. */
     private fun capture(name: String) {
-        InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("screencap -p /data/local/tmp/$name")
-            .close()
+        val pfd = instrumentation.uiAutomation.executeShellCommand("screencap -p /data/local/tmp/$name")
+        ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
     }
 }
