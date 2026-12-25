@@ -36,13 +36,14 @@ class EmulatorSmokeTest {
 
     @Test
     fun launchCheckUpdatesDownloadMapAndSearch() {
-        try {
-            ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            try {
                 runFlow()
+            } catch (e: Throwable) {
+                // The activity is still open here, so the screenshot shows the real state.
+                capture("screen-fail.png")
+                throw e
             }
-        } catch (e: Throwable) {
-            capture("screen-fail.png")
-            throw e
         }
     }
 
@@ -79,7 +80,13 @@ class EmulatorSmokeTest {
         waitFor(30_000, "map card hidden") { !hasText("Карту України не завантажено") }
         waitText("Карти: завантажено · керувати", 30_000)
         // MapLibre loads the style and draws tiles in the background (slow without a GPU).
-        waitFor(90_000, "map tiles on screen") { mapHasTiles() }
+        capture("screen-map-before.png")
+        try {
+            waitFor(90_000, "map tiles on screen") { mapHasTiles() }
+        } catch (e: Throwable) {
+            capture("screen-map-missing.png")
+            throw e
+        }
         capture("screen-map.png")
 
         // 6. Offline address search from the downloaded file.
