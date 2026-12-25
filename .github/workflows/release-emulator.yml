@@ -70,7 +70,11 @@ jobs:
           "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
             --key-pass pass:android --ks-key-alias androiddebugkey \
             --out release-test/FreeNavUa-test.apk release-test/FreeNavUa-release.apk
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk release-test/
+          # Sign the test APK with the same CI key so both APKs share one signature.
+          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+            --key-pass pass:android --ks-key-alias androiddebugkey \
+            --out release-test/app-debug-androidTest.apk \
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           a=$("$BT/apksigner" verify --print-certs release-test/FreeNavUa-test.apk | grep "certificate SHA-256" | head -1)
           b=$("$BT/apksigner" verify --print-certs release-test/app-debug-androidTest.apk | grep "certificate SHA-256" | head -1)
           echo "release: $a"
