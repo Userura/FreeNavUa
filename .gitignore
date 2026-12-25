@@ -1,0 +1,11 @@
+local.properties
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+.kotlin/
+.tmp-avd/
+__pycache__/
+data-pack/
+releases/

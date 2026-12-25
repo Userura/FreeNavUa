@@ -1,0 +1,555 @@
+package ua.freenav.app.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ua.freenav.app.car.CarNavBridge
+import ua.freenav.app.car.CarNavState
+import ua.freenav.app.location.GeoPoint
+import ua.freenav.app.location.LocationEngine
+import ua.freenav.app.location.ManualShift
+import ua.freenav.app.location.NavState
+import ua.freenav.app.navigation.GuidanceState
+import ua.freenav.app.navigation.Hazard
+import ua.freenav.app.navigation.RouteGuidance
+import ua.freenav.app.navigation.VoicePrompter
+import ua.freenav.app.obd.ObdClient
+import ua.freenav.app.obd.ObdDevice
+import ua.freenav.app.obd.ObdState
+import ua.freenav.app.offline.OfflineData
+import ua.freenav.app.offline.OfflineGraph
+import ua.freenav.app.offline.OfflineHazards
+import ua.freenav.app.offline.OfflineManager
+import ua.freenav.app.offline.OfflineRouter
+import ua.freenav.app.offline.OfflineUiState
+import ua.freenav.app.offline.OfflineSearch
+import ua.freenav.app.route.PlaceResult
+import ua.freenav.app.route.RouteUiState
+import ua.freenav.app.trip.TripLog
+import ua.freenav.app.trip.TripRecord
+import ua.freenav.app.trip.TripTracker
+import kotlin.math.abs
+import kotlin.math.cos
+
+class NavViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application
+    private val engine = LocationEngine(application)
+    private val prompter = VoicePrompter(application)
+    private val obd = ObdClient()
+
+    val obdState: StateFlow<ObdState> = obd.state
+
+    private val offline = OfflineManager(application)
+    val mapsState: StateFlow<OfflineUiState> = offline.state
+
+    @Volatile
+    private var guide: RouteGuidance? = null
+    private var prompterStarted = false
+
+    @Volatile
+    private var allHazards: List<Hazard>? = null
+    private var hazardsLoading = false
+    private var hazardCenter: GeoPoint? = null
+
+    private val _hazards = MutableStateFlow<List<Hazard>>(emptyList())
+    val hazards: StateFlow<List<Hazard>> = _hazards.asStateFlow()
+
+    /** Position shown on the map and used for guidance (GPS plus manual shift). */
+    private val _position = MutableStateFlow<GeoPoint?>(null)
+    val position: StateFlow<GeoPoint?> = _position.asStateFlow()
+    private var manualOffsetM = 0.0
+
+    @Volatile
+    private var searchEngine: OfflineSearch? = null
+    @Volatile
+    private var router: OfflineRouter? = null
+
+    val state: StateFlow<NavState> = engine.state
+
+    private val _routeState = MutableStateFlow(RouteUiState())
+    val routeState: StateFlow<RouteUiState> = _routeState.asStateFlow()
+
+    // ---- Local trip log (opt-in, stored only on this device) ----
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val _tripLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRIP_LOG, false))
+    val tripLogEnabled: StateFlow<Boolean> = _tripLogEnabled.asStateFlow()
+    private val _trips = MutableStateFlow<List<TripRecord>>(emptyList())
+    val trips: StateFlow<List<TripRecord>> = _trips.asStateFlow()
+    @Volatile
+    private var tracker: TripTracker? = null
+    private val tripLock = Any()
+
+    private var started = false
+
+    init {
+        viewModelScope.launch {
+            engine.state.collect { s ->
+                val pos = effectivePosition(s)
+                _position.value = pos
+                val gps = s.position
+                if (gps != null && _routeState.value.navigating) {
+                    tracker?.onPosition(gps, System.currentTimeMillis(), s.speedMps * 3.6)
+                }
+                if (pos != null) {
+                    if (_routeState.value.navigating) handleGuidance(pos)
+                    updateNearbyHazards(pos)
+                }
+            }
+        }
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { TripLog.load(app.filesDir) }
+            // Keep a trip that finished before the file was read.
+            if (_trips.value.isEmpty()) _trips.value = loaded
+        }
+        // Cached route/search data must be reloaded after offline files change.
+        offline.onFilesChanged = {
+            searchEngine = null
+            router = null
+        }
+        viewModelScope.launch {
+            offline.refreshLocal()
+            offline.checkUpdates()
+        }
+        // Commands from the car screen (Android Auto).
+        CarNavBridge.onStartNavigation = { startNavigation() }
+        CarNavBridge.onStopNavigation = { stopNavigation() }
+        CarNavBridge.onToggleVoice = { toggleVoice() }
+        // State snapshot for the car screen.
+        viewModelScope.launch {
+            combine(_routeState, _position, engine.state) { rs, pos, nav ->
+                CarNavState(
+                    position = pos,
+                    headingDeg = nav.headingDeg,
+                    speedKmh = nav.speedKmh,
+                    route = rs.selected?.points ?: emptyList(),
+                    destination = rs.destination,
+                    destinationName = rs.destinationName,
+                    navigating = rs.navigating,
+                    guidance = rs.guidance,
+                    truckMode = rs.truckMode,
+                    routeDistanceM = rs.selected?.distanceM ?: 0.0,
+                    routeDurationS = rs.selected?.durationS ?: 0.0,
+                    voiceEnabled = rs.voiceEnabled
+                )
+            }.collect { CarNavBridge.update(it) }
+        }
+    }
+
+    fun hasPermission(): Boolean = engine.hasLocationPermission()
+
+    fun start() {
+        if (started) return
+        if (!hasPermission()) return
+        started = true
+        engine.start()
+    }
+
+    fun stop() {
+        if (!started) return
+        started = false
+        engine.stop()
+    }
+
+    override fun onCleared() {
+        engine.stop()
+        prompter.release()
+        obd.disconnect()
+        CarNavBridge.onStartNavigation = null
+        CarNavBridge.onStopNavigation = null
+        CarNavBridge.onToggleVoice = null
+        offline.close()
+        super.onCleared()
+    }
+
+    // ---- Offline data (maps, roads, search) and app updates ----
+
+    fun mapStyleUri(): String = OfflineData.mapStyleUri(app)
+
+    fun setDataUrl(url: String) = offline.setBaseUrl(url)
+
+    fun checkUpdates() = offline.checkUpdates()
+
+    fun downloadFile(id: String) = offline.download(id)
+
+    fun cancelDownload(id: String) = offline.cancel(id)
+
+    fun verifyFile(id: String) = offline.verify(id)
+
+    fun deleteFile(id: String) = offline.delete(id)
+
+    fun downloadAppUpdate() = offline.downloadApp()
+
+    fun installAppUpdate() = offline.installApp()
+
+    // ---- Address search ----
+
+    fun setQuery(value: String) {
+        _routeState.value = _routeState.value.copy(query = value)
+    }
+
+    fun search() {
+        val query = _routeState.value.query.trim()
+        if (query.length < 2) {
+            _routeState.value = _routeState.value.copy(error = "Введіть назву адреси (мінімум 2 літери)")
+            return
+        }
+        if (!OfflineData.hasSearch(app)) {
+            _routeState.value = _routeState.value.copy(
+                searching = false,
+                searchResults = emptyList(),
+                error = "Офлайн-пошук недоступний: спочатку завантажте карти на екрані «Карти»"
+            )
+            return
+        }
+        _routeState.value = _routeState.value.copy(searching = true, error = "", searchResults = emptyList())
+        viewModelScope.launch {
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    val engine = searchEngine ?: synchronized(this@NavViewModel) {
+                        searchEngine ?: OfflineData.loadSearch(app).also { searchEngine = it }
+                    }
+                    engine.search(query)
+                }
+                _routeState.value = _routeState.value.copy(
+                    searching = false,
+                    searchResults = results,
+                    error = if (results.isEmpty()) "Адресу не знайдено" else ""
+                )
+            } catch (e: Exception) {
+                _routeState.value = _routeState.value.copy(
+                    searching = false,
+                    error = "Офлайн-пошук недоступний: ${e.message ?: "помилка даних"}"
+                )
+            }
+        }
+    }
+
+    fun selectPlace(place: PlaceResult) {
+        val shortName = place.name.substringBefore(",").trim().ifEmpty { place.name }
+        _routeState.value = _routeState.value.copy(
+            destination = GeoPoint(place.lat, place.lon),
+            destinationName = shortName,
+            searchResults = emptyList(),
+            query = shortName,
+            error = ""
+        )
+        requestRoutes()
+    }
+
+    fun setDestinationFromMap(lat: Double, lon: Double) {
+        _routeState.value = _routeState.value.copy(
+            destination = GeoPoint(lat, lon),
+            destinationName = "Точка на карті",
+            searchResults = emptyList(),
+            error = ""
+        )
+        requestRoutes()
+    }
+
+    // ---- Route variants ----
+
+    private fun requestRoutes() {
+        if (_routeState.value.navigating) stopNavigation()
+        clearManualShift()
+        val dest = _routeState.value.destination ?: return
+        val from = engine.state.value.position
+        if (from == null) {
+            _routeState.value = _routeState.value.copy(
+                error = "Спочатку визначте позицію: потрібен GPS або очікування на карті"
+            )
+            return
+        }
+        if (!OfflineData.hasGraph(app)) {
+            _routeState.value = _routeState.value.copy(
+                error = "Офлайн-маршрути недоступні: спочатку завантажте карти на екрані «Карти»"
+            )
+            return
+        }
+        val truck = _routeState.value.truckMode
+        _routeState.value = _routeState.value.copy(
+            loading = true,
+            error = "",
+            options = emptyList(),
+            selectedIndex = 0
+        )
+        viewModelScope.launch {
+            try {
+                val r = router ?: withContext(Dispatchers.IO) {
+                    synchronized(this@NavViewModel) {
+                        router ?: OfflineRouter(OfflineData.loadGraph(app)).also { router = it }
+                    }
+                }
+                val options = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                if (options.isEmpty()) {
+                    _routeState.value = _routeState.value.copy(
+                        loading = false,
+                        error = if (truck) {
+                            "Для вантажівки маршрут не знайдено: немає шляху без грунтовок і обмежень по вазі чи висоті"
+                        } else {
+                            "Офлайн-маршрут не знайдено: немає зв'язку дорогами між точками"
+                        }
+                    )
+                } else {
+                    _routeState.value = _routeState.value.copy(
+                        loading = false,
+                        options = options,
+                        selectedIndex = 0,
+                        fitKey = _routeState.value.fitKey + 1
+                    )
+                }
+            } catch (e: Exception) {
+                _routeState.value = _routeState.value.copy(
+                    loading = false,
+                    error = "Офлайн-маршрут недоступний: ${e.message ?: "помилка даних"}"
+                )
+            }
+        }
+    }
+
+    fun selectRoute(index: Int) {
+        val rs = _routeState.value
+        if (index !in rs.options.indices) return
+        val next = rs.copy(selectedIndex = index, fitKey = rs.fitKey + 1)
+        _routeState.value = next
+        if (next.navigating) {
+            val option = next.selected ?: return
+            guide = RouteGuidance(
+                option.points,
+                next.destinationName.ifBlank { DEFAULT_DESTINATION },
+                allHazards ?: emptyList()
+            )
+            _routeState.value = next.copy(guidance = GuidanceState(active = true))
+            _position.value?.let { handleGuidance(it) }
+        }
+    }
+
+    // ---- Manual position correction (↑100 / ↓100) ----
+
+    /** Moves the shown position, the arrow and the prompts by [deltaM] (usually ±100 m). */
+    fun shiftPosition(deltaM: Double) {
+        val s = engine.state.value
+        if (s.position == null) return
+        val next = ManualShift.clamped(manualOffsetM, deltaM)
+        if (next == manualOffsetM) return
+        manualOffsetM = next
+        _routeState.value = _routeState.value.copy(manualOffsetM = next)
+        publishShiftedPosition(s)
+    }
+
+    fun resetShift() {
+        if (manualOffsetM == 0.0) return
+        clearManualShift()
+        publishShiftedPosition(engine.state.value)
+    }
+
+    private fun clearManualShift() {
+        if (manualOffsetM == 0.0) return
+        manualOffsetM = 0.0
+        _routeState.value = _routeState.value.copy(manualOffsetM = 0.0)
+    }
+
+    private fun publishShiftedPosition(s: NavState) {
+        val effective = effectivePosition(s)
+        _position.value = effective
+        if (effective != null && _routeState.value.navigating) handleGuidance(effective)
+    }
+
+    /** GPS position moved by the manual offset along the route (or the heading). */
+    private fun effectivePosition(s: NavState): GeoPoint? {
+        val gps = s.position ?: return null
+        val offset = manualOffsetM
+        if (offset == 0.0) return gps
+        val bearing = if (_routeState.value.navigating) {
+            guide?.bearingNear(gps) ?: s.headingDeg
+        } else {
+            s.headingDeg
+        }
+        return ManualShift.apply(gps, offset, bearing)
+    }
+
+    /** Switches truck mode; an existing route is rebuilt with the new profile. */
+    fun setTruckMode(enabled: Boolean) {
+        if (_routeState.value.truckMode == enabled) return
+        _routeState.value = _routeState.value.copy(truckMode = enabled)
+        if (_routeState.value.destination != null) requestRoutes()
+    }
+
+    fun clearRoute() {
+        if (_routeState.value.navigating) stopNavigation()
+        _routeState.value = _routeState.value.copy(
+            destination = null,
+            destinationName = "",
+            options = emptyList(),
+            selectedIndex = 0,
+            loading = false,
+            error = "",
+            searchResults = emptyList(),
+            navigating = false,
+            guidance = GuidanceState()
+        )
+    }
+
+    // ---- Turn-by-turn guidance and voice prompts ----
+
+    fun startNavigation() {
+        val rs = _routeState.value
+        val option = rs.selected ?: return
+        ensureHazards()
+        guide = RouteGuidance(
+            option.points,
+            rs.destinationName.ifBlank { DEFAULT_DESTINATION },
+            allHazards ?: emptyList()
+        )
+        ensurePrompter()
+        tracker = if (_tripLogEnabled.value) TripTracker(System.currentTimeMillis()) else null
+        _routeState.value = rs.copy(
+            navigating = true,
+            guidance = GuidanceState(active = true),
+            error = ""
+        )
+        _position.value?.let { handleGuidance(it) }
+    }
+
+    fun stopNavigation() {
+        finishTrip()
+        guide = null
+        prompter.stop()
+        clearManualShift()
+        _position.value = effectivePosition(engine.state.value)
+        _routeState.value = _routeState.value.copy(
+            navigating = false,
+            guidance = GuidanceState()
+        )
+    }
+
+    fun toggleVoice() {
+        val enabled = !_routeState.value.voiceEnabled
+        if (!enabled) prompter.stop()
+        _routeState.value = _routeState.value.copy(voiceEnabled = enabled)
+    }
+
+    private fun ensurePrompter() {
+        if (prompterStarted) return
+        prompterStarted = true
+        prompter.start { ukrainian ->
+            _routeState.value = _routeState.value.copy(voiceUkrainian = ukrainian)
+        }
+    }
+
+    // ---- Traffic lights and speed cameras ----
+
+    fun ensureHazards() {
+        if (allHazards != null || hazardsLoading) return
+        hazardsLoading = true
+        viewModelScope.launch {
+            try {
+                allHazards = withContext(Dispatchers.IO) { OfflineHazards.load(app) }
+                _position.value?.let { updateNearbyHazards(it, force = true) }
+            } catch (_: Exception) {
+                allHazards = emptyList()
+            }
+        }
+    }
+
+    /** Keeps a small set of hazards around the user for the map markers. */
+    private fun updateNearbyHazards(pos: GeoPoint, force: Boolean = false) {
+        val list = allHazards ?: return
+        val prev = hazardCenter
+        if (!force && prev != null && OfflineGraph.haversine(prev.lat, prev.lon, pos.lat, pos.lon) < 400.0) return
+        hazardCenter = pos
+        val dLat = NEARBY_HAZARD_M / 111_320.0
+        val dLon = dLat / cos(Math.toRadians(pos.lat)).coerceAtLeast(0.1)
+        val out = ArrayList<Hazard>(128)
+        for (h in list) {
+            if (abs(h.lat - pos.lat) <= dLat && abs(h.lon - pos.lon) <= dLon) out.add(h)
+        }
+        _hazards.value = if (out.size <= MAX_HAZARDS) {
+            out
+        } else {
+            out.sortedBy { OfflineGraph.haversine(pos.lat, pos.lon, it.lat, it.lon) }.take(MAX_HAZARDS)
+        }
+    }
+
+    private fun handleGuidance(position: GeoPoint) {
+        val g = guide ?: return
+        val update = g.onPosition(position)
+        val rs = _routeState.value
+        if (!rs.navigating) return
+        if (rs.voiceEnabled && update.cue != null) prompter.speak(update.cue.text)
+        _routeState.value = rs.copy(guidance = update.state)
+        if (update.state.arrived) finishTrip()
+    }
+
+    // ---- OBD-II telemetry (optional Bluetooth adapter) ----
+
+    fun hasBluetooth(): Boolean = obd.hasBluetooth()
+
+    fun obdDevices(): List<ObdDevice> = obd.bondedDevices()
+
+    fun connectObd(address: String) {
+        obd.connect(address, viewModelScope)
+    }
+
+    fun disconnectObd() {
+        obd.disconnect()
+    }
+
+    // ---- Local trip log ----
+
+    fun setTripLogEnabled(enabled: Boolean) {
+        if (_tripLogEnabled.value == enabled) return
+        _tripLogEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_TRIP_LOG, enabled).apply()
+        if (!enabled) {
+            tracker = null
+        } else if (_routeState.value.navigating && tracker == null) {
+            tracker = TripTracker(System.currentTimeMillis())
+        }
+    }
+
+    fun clearTrips() {
+        if (_trips.value.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                synchronized(tripLock) {
+                    _trips.value = emptyList()
+                    TripLog.save(app.filesDir, emptyList())
+                }
+            }
+        }
+    }
+
+    /** Stops the current tracker and saves the trip when logging is on. */
+    private fun finishTrip() {
+        val t = tracker ?: return
+        tracker = null
+        if (!_tripLogEnabled.value) return
+        val record = t.finish(System.currentTimeMillis(), _routeState.value.destinationName) ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                synchronized(tripLock) {
+                    val list = (listOf(record) + _trips.value).take(TripLog.MAX_TRIPS)
+                    TripLog.save(app.filesDir, list)
+                    _trips.value = list
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "freenav"
+        private const val KEY_TRIP_LOG = "trip_log_enabled"
+        private const val DEFAULT_DESTINATION = "місце призначення"
+        private const val NEARBY_HAZARD_M = 6000.0
+        private const val MAX_HAZARDS = 400
+    }
+}

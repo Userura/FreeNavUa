@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fn_background">#F6FAF9</color>
+    <color name="fn_accent">#00796B</color>
+    <color name="fn_icon_background">#00796B</color>
+</resources>

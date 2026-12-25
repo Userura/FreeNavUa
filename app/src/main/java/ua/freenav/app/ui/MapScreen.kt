@@ -1,0 +1,1461 @@
+package ua.freenav.app.ui
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import ua.freenav.app.location.NavState
+import ua.freenav.app.location.SignalStatus
+import ua.freenav.app.map.MapController
+import ua.freenav.app.navigation.TurnDirection
+import ua.freenav.app.obd.ObdDevice
+import ua.freenav.app.offline.FileStatus
+import ua.freenav.app.offline.OfflineFileUi
+import ua.freenav.app.offline.OfflineUiState
+import ua.freenav.app.obd.ObdState
+import ua.freenav.app.route.RouteAdvisor
+import ua.freenav.app.route.RouteUiState
+import ua.freenav.app.trip.TripRecord
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+
+private val UKRAINE_CENTER = LatLng(50.45, 30.52)
+
+@Composable
+fun MapScreen(viewModel: NavViewModel = viewModel()) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val focusManager = LocalFocusManager.current
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val routeState by viewModel.routeState.collectAsStateWithLifecycle()
+    val hazards by viewModel.hazards.collectAsStateWithLifecycle()
+    val position by viewModel.position.collectAsStateWithLifecycle()
+    val tripLogEnabled by viewModel.tripLogEnabled.collectAsStateWithLifecycle()
+    val trips by viewModel.trips.collectAsStateWithLifecycle()
+    val obdState by viewModel.obdState.collectAsStateWithLifecycle()
+    val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
+    var showTrips by remember { mutableStateOf(false) }
+    var showObd by remember { mutableStateOf(false) }
+    var showMaps by remember { mutableStateOf(false) }
+    val btPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { showObd = true }
+    val openObd = {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            btPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            showObd = true
+        }
+    }
+
+    val controller = remember { MapController(context) }
+    val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var follow by remember { mutableStateOf(true) }
+    var hasPermission by remember { mutableStateOf(viewModel.hasPermission()) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        hasPermission = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            viewModel.hasPermission()
+        if (hasPermission) viewModel.start()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.ensureHazards()
+        if (hasPermission) viewModel.start()
+        else permissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        )
+    }
+
+    // Smooth arrow movement: animated position and animated bearing.
+    LaunchedEffect(position, state.accuracyM) {
+        val p = position ?: return@LaunchedEffect
+        controller.moveTo(p.lat, p.lon, state.headingDeg, state.accuracyM)
+    }
+    LaunchedEffect(state.headingDeg) {
+        if (position != null && state.hasHeading) {
+            controller.rotateTo(state.headingDeg)
+        }
+    }
+
+    // Draw route variants on the map.
+    LaunchedEffect(routeState.options, routeState.selectedIndex, routeState.destination) {
+        controller.setRoutes(routeState.options, routeState.selectedIndex, routeState.destination)
+    }
+
+    // Draw traffic lights and speed cameras near the user.
+    LaunchedEffect(hazards) {
+        controller.setHazards(hazards)
+    }
+
+    // Fit the camera to the selected route when a route is built or picked.
+    LaunchedEffect(routeState.fitKey) {
+        val selected = routeState.selected ?: return@LaunchedEffect
+        val m = map ?: return@LaunchedEffect
+        val points = selected.points.map { LatLng(it.lat, it.lon) }
+        if (points.size < 2) return@LaunchedEffect
+        follow = false
+        m.animateCamera(
+            CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), 140),
+            800
+        )
+    }
+
+    // During navigation the camera follows the user.
+    LaunchedEffect(routeState.navigating) {
+        if (routeState.navigating) follow = true
+    }
+
+    // Camera follows the user when "Слідувати" is on.
+    LaunchedEffect(position, follow) {
+        val p = position ?: return@LaunchedEffect
+        val m = map ?: return@LaunchedEffect
+        if (!follow) return@LaunchedEffect
+        val zoom = max(m.cameraPosition?.zoom ?: 16.0, 15.0)
+        m.animateCamera(
+            CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom),
+            900
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                MapView(ctx).apply {
+                    mapViewHolder.value = this
+                    onCreate(null)
+                    onStart()
+                    onResume()
+                    getMapAsync { m ->
+                        map = m
+                        controller.attach(m)
+                        m.uiSettings.apply {
+                            isLogoEnabled = false
+                            isCompassEnabled = false
+                            isAttributionEnabled = true
+                            setAttributionMargins(12, 12, 12, 12)
+                        }
+                        m.cameraPosition = CameraPosition.Builder()
+                            .target(UKRAINE_CENTER)
+                            .zoom(6.0)
+                            .build()
+                        // Long press on the map sets the destination point.
+                        m.addOnMapLongClickListener { latLng ->
+                            focusManager.clearFocus()
+                            viewModel.setDestinationFromMap(latLng.latitude, latLng.longitude)
+                            true
+                        }
+                    }
+                }
+            }
+        )
+
+        // Load the map style when the map view is ready and when map data changes.
+        LaunchedEffect(map, mapsState.mapStyleKey) {
+            val m = map ?: return@LaunchedEffect
+            m.setStyle(Style.Builder().fromUri(viewModel.mapStyleUri())) { style ->
+                controller.onStyleLoaded(style)
+                val rs = viewModel.routeState.value
+                controller.setRoutes(rs.options, rs.selectedIndex, rs.destination)
+                controller.setHazards(viewModel.hazards.value)
+            }
+        }
+
+        if (!mapsState.mapReady) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 3.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("Карту України не завантажено", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Завантажте офлайн-карти один раз. Далі додаток працює без інтернету.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Button(
+                        onClick = { showMaps = true },
+                        modifier = Modifier.padding(top = 12.dp).testTag("download_maps_btn")
+                    ) {
+                        Text("Завантажити карти")
+                    }
+                }
+            }
+        }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                val view = mapViewHolder.value ?: return@LifecycleEventObserver
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> view.onPause()
+                    Lifecycle.Event.ON_RESUME -> view.onResume()
+                    Lifecycle.Event.ON_STOP -> {
+                        view.onStop()
+                        viewModel.stop()
+                    }
+                    Lifecycle.Event.ON_START -> {
+                        view.onStart()
+                        viewModel.start()
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                controller.release()
+                mapViewHolder.value?.let { view ->
+                    view.onPause()
+                    view.onStop()
+                    view.onDestroy()
+                }
+                mapViewHolder.value = null
+            }
+        }
+
+        // Top area: search, search results, status.
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .fillMaxWidth()
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                tonalElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = routeState.query,
+                        onValueChange = viewModel::setQuery,
+                        modifier = Modifier.weight(1f).testTag("search_field"),
+                        placeholder = { Text("Пошук адреси в Україні") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                focusManager.clearFocus()
+                                viewModel.search()
+                            }
+                        )
+                    )
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            viewModel.search()
+                        },
+                        enabled = !routeState.searching,
+                        modifier = Modifier.testTag("search_btn")
+                    ) {
+                        Text(if (routeState.searching) "Шукаю…" else "Знайти")
+                    }
+                }
+            }
+
+            if (routeState.searchResults.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    tonalElevation = 3.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        routeState.searchResults.forEachIndexed { index, place ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("search_result_$index")
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        viewModel.selectPlace(place)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = place.name.substringBefore(",").trim().ifEmpty { place.name },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = place.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (routeState.error.isNotBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Text(
+                        text = routeState.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(signalColor(state.signal), CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = statusTitle(state),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (state.note.isNotBlank()) {
+                        Text(
+                            text = state.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 20.dp, top = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Bottom panel: route variants or the driving dashboard.
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+            tonalElevation = 3.dp
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                if (routeState.navigating) {
+                    NavigationPanel(
+                        routeState = routeState,
+                        tripLogEnabled = tripLogEnabled,
+                        onToggleVoice = viewModel::toggleVoice,
+                        onStop = viewModel::stopNavigation,
+                        onShift = viewModel::shiftPosition,
+                        onResetShift = viewModel::resetShift
+                    )
+                } else if (routeState.options.isNotEmpty() || routeState.loading) {
+                    RoutePanel(
+                        routeState = routeState,
+                        onSelect = viewModel::selectRoute,
+                        onCancel = viewModel::clearRoute,
+                        onStart = viewModel::startNavigation,
+                        onToggleTruck = viewModel::setTruckMode
+                    )
+                } else {
+                    Dashboard(
+                        state = state,
+                        hasPermission = hasPermission,
+                        follow = follow,
+                        position = position,
+                        offsetM = routeState.manualOffsetM,
+                        tripLogEnabled = tripLogEnabled,
+                        tripCount = trips.size,
+                        onToggleTripLog = viewModel::setTripLogEnabled,
+                        onShowTrips = { showTrips = true },
+                        obdState = obdState,
+                        onOpenObd = { openObd() },
+                        mapsReady = mapsState.mapReady,
+                        onOpenMaps = { showMaps = true },
+                        onToggleFollow = { follow = !follow },
+                        onShift = viewModel::shiftPosition,
+                        onResetShift = viewModel::resetShift,
+                        onRequestPermission = {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        },
+                        onCenter = {
+                            follow = true
+                            val p = position ?: return@Dashboard
+                            map?.animateCamera(
+                                CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), 16.5),
+                                700
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        if (showObd) {
+            ObdDialog(
+                devices = remember(showObd) { viewModel.obdDevices() },
+                hasBluetooth = viewModel.hasBluetooth(),
+                state = obdState,
+                onConnect = viewModel::connectObd,
+                onDisconnect = viewModel::disconnectObd,
+                onDismiss = { showObd = false }
+            )
+        }
+
+        if (showTrips) {
+            TripsDialog(
+                trips = trips,
+                tripLogEnabled = tripLogEnabled,
+                onToggleTripLog = viewModel::setTripLogEnabled,
+                onClear = viewModel::clearTrips,
+                onDismiss = { showTrips = false }
+            )
+        }
+
+        if (showMaps) {
+            MapsDialog(
+                state = mapsState,
+                onCheck = viewModel::checkUpdates,
+                onSetUrl = viewModel::setDataUrl,
+                onDownload = viewModel::downloadFile,
+                onCancel = viewModel::cancelDownload,
+                onVerify = viewModel::verifyFile,
+                onDelete = viewModel::deleteFile,
+                onDownloadApp = viewModel::downloadAppUpdate,
+                onInstallApp = viewModel::installAppUpdate,
+                onDismiss = { showMaps = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoutePanel(
+    routeState: RouteUiState,
+    onSelect: (Int) -> Unit,
+    onCancel: () -> Unit,
+    onStart: () -> Unit,
+    onToggleTruck: (Boolean) -> Unit
+) {
+    if (routeState.loading) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Будую маршрути…", style = MaterialTheme.typography.bodyMedium)
+        }
+        return
+    }
+
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Маршрут до: ${routeState.destinationName}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onCancel) {
+                Text("Скасувати")
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Режим вантажівки", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Без грунтовок, вага до 20 т, висота до 4 м",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = routeState.truckMode,
+                onCheckedChange = onToggleTruck
+            )
+        }
+
+        routeState.options.forEachIndexed { index, option ->
+            val selected = index == routeState.selectedIndex
+            Surface(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelect(index) },
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Варіант ${index + 1}" + if (selected) " · обрано" else "",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = RouteAdvisor.formatDuration(option.durationS),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = RouteAdvisor.formatDistance(option.distanceM),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = if (selected) "✓" else "Обрати",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+        }
+
+        RouteAdvisor.advise(routeState.options, routeState.selectedIndex)?.let { advice ->
+            Text(
+                text = advice.title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+            Text(
+                text = advice.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Button(
+            onClick = onStart,
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+        ) {
+            Text("Почати навігацію")
+        }
+        Text(
+            text = "Довге натискання на карту — інша точка призначення.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun NavigationPanel(
+    routeState: RouteUiState,
+    tripLogEnabled: Boolean,
+    onToggleVoice: () -> Unit,
+    onStop: () -> Unit,
+    onShift: (Double) -> Unit,
+    onResetShift: () -> Unit
+) {
+    val guidance = routeState.guidance
+    Column {
+        Text(
+            text = "Навігація: ${routeState.destinationName}",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (guidance.arrived) {
+            Text(
+                text = "Ви прибули",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
+                text = routeState.destinationName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = directionGlyph(guidance.direction),
+                    fontSize = 34.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = if (guidance.distanceM <= 20.0) {
+                            "Зараз"
+                        } else {
+                            "Через ${RouteAdvisor.formatDistance(guidance.distanceM)}"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = guidance.title.replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
+        }
+        if (guidance.offRoute) {
+            Text(
+                text = "Ви відхилилися від маршруту. Поверніться на маршрут або побудуйте новий.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (!routeState.voiceUkrainian) {
+            Text(
+                text = "Голос українською недоступний на пристрої. Підказки показуються текстом.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        PositionShiftRow(
+            offsetM = routeState.manualOffsetM,
+            onShift = onShift,
+            onReset = onResetShift
+        )
+        if (tripLogEnabled && !guidance.arrived) {
+            Text(
+                text = "Поїздка записується в журнал на пристрої",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        Row(
+            modifier = Modifier
+                .padding(top = 10.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FilledTonalButton(
+                onClick = onToggleVoice,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (routeState.voiceEnabled) "Голос: увімк." else "Голос: вимк.")
+            }
+            OutlinedButton(
+                onClick = onStop,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Завершити")
+            }
+        }
+    }
+}
+
+/** ↑100 / ↓100 buttons: move the showed position along the route or heading. */
+@Composable
+private fun PositionShiftRow(
+    offsetM: Double,
+    onShift: (Double) -> Unit,
+    onReset: () -> Unit
+) {
+    Spacer(modifier = Modifier.size(10.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        FilledTonalButton(
+            onClick = { onShift(100.0) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text("↑ 100 м")
+        }
+        OutlinedButton(
+            onClick = { onShift(-100.0) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text("↓ 100 м")
+        }
+    }
+    if (offsetM != 0.0) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Зміщення позиції: ${formatOffset(offsetM)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onReset) {
+                Text("Скинути")
+            }
+        }
+    }
+}
+
+private fun formatOffset(offsetM: Double): String {
+    val sign = if (offsetM > 0) "+" else "−"
+    return "$sign${kotlin.math.abs(offsetM).toInt()} м"
+}
+
+private fun directionGlyph(direction: TurnDirection?): String = when (direction) {
+    TurnDirection.LEFT -> "↰"
+    TurnDirection.RIGHT -> "↱"
+    TurnDirection.SLIGHT_LEFT -> "↖"
+    TurnDirection.SLIGHT_RIGHT -> "↗"
+    TurnDirection.UTURN -> "↩"
+    TurnDirection.DESTINATION -> "⚑"
+    null -> "•"
+}
+
+@Composable
+private fun Dashboard(
+    state: NavState,
+    hasPermission: Boolean,
+    follow: Boolean,
+    position: ua.freenav.app.location.GeoPoint?,
+    offsetM: Double,
+    tripLogEnabled: Boolean,
+    tripCount: Int,
+    onToggleTripLog: (Boolean) -> Unit,
+    onShowTrips: () -> Unit,
+    obdState: ObdState,
+    onOpenObd: () -> Unit,
+    mapsReady: Boolean,
+    onOpenMaps: () -> Unit,
+    onToggleFollow: () -> Unit,
+    onShift: (Double) -> Unit,
+    onResetShift: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onCenter: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        Column {
+            Text(
+                text = state.speedKmh.toString(),
+                fontSize = 40.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "км/год",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "Курс ${state.headingDeg.toInt()}°",
+                style = MaterialTheme.typography.titleMedium
+            )
+            val accuracyText = when {
+                state.position == null -> "Позиція: очікування"
+                state.isPredicted -> "Позиція: за датчиками"
+                else -> "Точність: ±${state.accuracyM.toInt()} м"
+            }
+            Text(
+                text = accuracyText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.size(14.dp))
+
+    if (!hasPermission) {
+        Button(
+            onClick = onRequestPermission,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Дати дозвіл на геолокацію")
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FilledTonalButton(
+                onClick = onToggleFollow,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (follow) "Слідувати: увімк." else "Слідувати")
+            }
+            OutlinedButton(
+                onClick = onCenter,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("В центр")
+            }
+        }
+        Spacer(modifier = Modifier.size(10.dp))
+        PositionShiftRow(
+            offsetM = offsetM,
+            onShift = onShift,
+            onReset = onResetShift
+        )
+        Spacer(modifier = Modifier.size(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Журнал поїздок", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = if (tripLogEnabled) {
+                        "Зберігається лише на цьому пристрої"
+                    } else {
+                        "Вимкнено: поїздки не записуються"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+        }
+        TextButton(
+            onClick = onShowTrips,
+            modifier = Modifier.padding(top = 2.dp)
+        ) {
+            Text(if (tripCount == 0) "Поїздки: порожньо" else "Поїздки: $tripCount · відкрити")
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("OBD-II телеметрія", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = obdSummary(obdState),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(onClick = onOpenObd) {
+                Text(if (obdState.connected) "Дані" else "Підключити")
+            }
+        }
+        TextButton(
+            onClick = onOpenMaps,
+            modifier = Modifier.padding(top = 2.dp).testTag("open_maps_btn")
+        ) {
+            Text(if (mapsReady) "Карти: завантажено · керувати" else "Карти: не завантажено · завантажити")
+        }
+    }
+}
+
+@Composable
+private fun MapsDialog(
+    state: OfflineUiState,
+    onCheck: () -> Unit,
+    onSetUrl: (String) -> Unit,
+    onDownload: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onVerify: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDownloadApp: () -> Unit,
+    onInstallApp: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var editServer by remember { mutableStateOf(false) }
+    var serverText by remember(state.baseUrl) { mutableStateOf(state.baseUrl) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_maps_btn")) { Text("Закрити") }
+        },
+        title = { Text("Карти та оновлення") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "Офлайн-карта, дороги та пошук завантажуються один раз. Потім додаток працює без інтернету.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onCheck,
+                    enabled = !state.checking,
+                    modifier = Modifier.padding(top = 8.dp).testTag("check_updates_btn")
+                ) {
+                    Text(if (state.checking) "Перевіряю…" else "Перевірити оновлення")
+                }
+                if (state.error.isNotBlank()) {
+                    Text(
+                        text = state.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                if (state.files.isEmpty() && !state.checking) {
+                    Text(
+                        text = "Натисніть «Перевірити оновлення», щоб отримати список файлів.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                state.files.forEach { item ->
+                    OfflineFileRow(item, onDownload, onCancel, onVerify, onDelete)
+                }
+
+                val app = state.appUpdate
+                if (app != null || state.appDownload != null) {
+                    Text(
+                        text = "Оновлення додатка",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 14.dp)
+                    )
+                    val dl = state.appDownload
+                    when {
+                        dl is FileStatus.Downloading -> {
+                            Text(
+                                text = "Завантаження: ${progressText(dl.bytes, dl.total)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            LinearProgressIndicator(
+                                progress = { fraction(dl.bytes, dl.total) },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                            )
+                        }
+                        dl is FileStatus.Installed && app != null -> {
+                            Text(
+                                text = "Версія ${app.versionName} (${formatBytes(app.sizeBytes)}) — файл перевірено",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Button(
+                                onClick = onInstallApp,
+                                modifier = Modifier.padding(top = 6.dp)
+                            ) {
+                                Text("Встановити оновлення")
+                            }
+                        }
+                        dl is FileStatus.Failed -> {
+                            Text(
+                                text = "Помилка: ${dl.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            TextButton(onClick = onDownloadApp) { Text("Спробувати ще") }
+                        }
+                        app != null -> {
+                            Text(
+                                text = "Доступна версія ${app.versionName} (${formatBytes(app.sizeBytes)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                            Button(
+                                onClick = onDownloadApp,
+                                modifier = Modifier.padding(top = 6.dp)
+                            ) {
+                                Text("Оновити додаток")
+                            }
+                        }
+                    }
+                }
+
+                if (editServer) {
+                    OutlinedTextField(
+                        value = serverText,
+                        onValueChange = { serverText = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        label = { Text("Адреса сервера даних") },
+                        singleLine = true
+                    )
+                    Row {
+                        TextButton(onClick = {
+                            onSetUrl(serverText)
+                            editServer = false
+                        }) { Text("Зберегти") }
+                        TextButton(onClick = {
+                            serverText = state.baseUrl
+                            editServer = false
+                        }) { Text("Скасувати") }
+                    }
+                } else {
+                    TextButton(
+                        onClick = {
+                            serverText = state.baseUrl
+                            editServer = true
+                        },
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Text("Сервер даних: ${state.baseUrl.ifBlank { "не вказано" }} · змінити")
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun OfflineFileRow(
+    item: OfflineFileUi,
+    onDownload: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onVerify: (String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val id = item.info.id
+    Column(modifier = Modifier.padding(top = 10.dp)) {
+        Text(item.info.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+        if (item.info.description.isNotBlank()) {
+            Text(
+                text = item.info.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = "Розмір: ${formatBytes(item.info.sizeBytes)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val status = item.status
+        val statusText = when (status) {
+            FileStatus.Missing -> "Не завантажено"
+            is FileStatus.Downloading -> "Завантаження: ${progressText(status.bytes, status.total)}"
+            is FileStatus.Installed -> if (status.verified) "Завантажено · перевірено" else "Завантажено · перевіряю…"
+            is FileStatus.UpdateAvailable -> if (status.verified) "Завантажено · є оновлення" else "Завантажено · перевіряю…"
+            is FileStatus.Failed -> "Помилка: ${status.message}"
+        }
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = when (status) {
+                FileStatus.Missing -> MaterialTheme.colorScheme.onSurfaceVariant
+                is FileStatus.Downloading -> MaterialTheme.colorScheme.primary
+                is FileStatus.Installed -> MaterialTheme.colorScheme.primary
+                is FileStatus.UpdateAvailable -> MaterialTheme.colorScheme.tertiary
+                is FileStatus.Failed -> MaterialTheme.colorScheme.error
+            },
+            modifier = Modifier.padding(top = 2.dp).testTag("status_$id")
+        )
+        if (status is FileStatus.Downloading) {
+            LinearProgressIndicator(
+                progress = { fraction(status.bytes, status.total) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+        Row {
+            when (status) {
+                FileStatus.Missing -> TextButton(
+                    onClick = { onDownload(id) },
+                    modifier = Modifier.testTag("download_$id")
+                ) { Text("Завантажити") }
+                is FileStatus.Downloading -> TextButton(
+                    onClick = { onCancel(id) },
+                    modifier = Modifier.testTag("cancel_$id")
+                ) { Text("Скасувати") }
+                is FileStatus.Installed -> {
+                    TextButton(
+                        onClick = { onVerify(id) },
+                        modifier = Modifier.testTag("verify_$id")
+                    ) { Text("Перевірити") }
+                    TextButton(
+                        onClick = { onDelete(id) },
+                        modifier = Modifier.testTag("delete_$id")
+                    ) { Text("Видалити") }
+                }
+                is FileStatus.UpdateAvailable -> {
+                    TextButton(
+                        onClick = { onDownload(id) },
+                        modifier = Modifier.testTag("download_$id")
+                    ) { Text("Оновити") }
+                    TextButton(
+                        onClick = { onDelete(id) },
+                        modifier = Modifier.testTag("delete_$id")
+                    ) { Text("Видалити") }
+                }
+                is FileStatus.Failed -> {
+                    TextButton(
+                        onClick = { onDownload(id) },
+                        modifier = Modifier.testTag("download_$id")
+                    ) { Text("Спробувати ще") }
+                    TextButton(
+                        onClick = { onDelete(id) },
+                        modifier = Modifier.testTag("delete_$id")
+                    ) { Text("Видалити") }
+                }
+            }
+        }
+    }
+}
+
+private fun fraction(bytes: Long, total: Long): Float =
+    if (total <= 0) 0f else (bytes.toFloat() / total).coerceIn(0f, 1f)
+
+private fun progressText(bytes: Long, total: Long): String =
+    "${(fraction(bytes, total) * 100).toInt()}% (${formatBytes(bytes)} з ${formatBytes(total)})"
+
+private fun formatBytes(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return when {
+        mb >= 10 -> "${mb.toInt()} МБ"
+        mb >= 1 -> "${String.format(Locale.ROOT, "%.1f", mb)} МБ"
+        else -> "${(bytes / 1024).coerceAtLeast(1)} КБ"
+    }
+}
+
+private fun obdSummary(s: ObdState): String = when {
+    s.connected -> buildString {
+        append(s.deviceName.ifBlank { "адаптер" })
+        s.rpm?.let { append(" · $it об/хв") }
+        s.speedKmh?.let { append(" · $it км/год") }
+        s.coolantC?.let { append(" · $it °C") }
+    }
+    s.connecting -> "Підключення…"
+    s.error.isNotBlank() -> "Помилка: ${s.error}"
+    else -> "Не підключено (не обов'язково)"
+}
+
+@Composable
+private fun ObdDialog(
+    devices: List<ObdDevice>,
+    hasBluetooth: Boolean,
+    state: ObdState,
+    onConnect: (String) -> Unit,
+    onDisconnect: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("OBD-II адаптер") },
+        text = {
+            Column {
+                Text(
+                    text = "Спочатку спарте ELM327 у налаштуваннях Bluetooth телефона.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                if (state.connected) {
+                    Text(
+                        text = "Підключено: ${state.deviceName}",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = "Обороти: ${state.rpm ?: "—"} об/хв\n" +
+                            "Швидкість: ${state.speedKmh ?: "—"} км/год\n" +
+                            "Охолодження: ${state.coolantC ?: "—"} °C",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                } else if (state.connecting) {
+                    Text(
+                        text = "Підключення…",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                } else if (state.error.isNotBlank()) {
+                    Text(
+                        text = state.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+                if (!hasBluetooth) {
+                    Text(
+                        text = "На цьому пристрої немає Bluetooth.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (devices.isEmpty()) {
+                    Text(
+                        text = "Спарених пристроїв немає.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        devices.forEach { d ->
+                            TextButton(
+                                onClick = { onConnect(d.address) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("${d.name} (${d.address})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (state.connected) {
+                TextButton(onClick = onDisconnect) { Text("Відключити") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Закрити") }
+            }
+        },
+        dismissButton = {
+            if (state.connected) {
+                TextButton(onClick = onDismiss) { Text("Закрити") }
+            }
+        }
+    )
+}
+
+@Composable
+private fun TripsDialog(
+    trips: List<TripRecord>,
+    tripLogEnabled: Boolean,
+    onToggleTripLog: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Журнал поїздок") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Записувати поїздки",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+                }
+                Text(
+                    text = "Дані зберігаються лише в пам'яті телефона. Мережа не використовується.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                if (trips.isEmpty()) {
+                    Text(
+                        text = "Поїздок ще немає. Почніть навігацію із увімкненим журналом.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 300.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        trips.forEach { trip ->
+                            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Text(
+                                    text = formatTripDate(trip.startedAtMs),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${RouteAdvisor.formatDistance(trip.distanceM)} · ${formatTripDuration(trip.durationS)} · сер. ${trip.avgSpeedKmh.toInt()} км/год" + if (trip.maxSpeedKmh > 0) " · макс. ${trip.maxSpeedKmh.toInt()} км/год" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (trip.destinationName.isNotBlank()) {
+                                    Text(
+                                        text = "До: ${trip.destinationName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрити") }
+        },
+        dismissButton = {
+            TextButton(onClick = onClear, enabled = trips.isNotEmpty()) { Text("Очистити") }
+        }
+    )
+}
+
+private fun formatTripDate(ms: Long): String =
+    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(ms))
+
+private fun formatTripDuration(seconds: Double): String {
+    val total = seconds.toLong().coerceAtLeast(0L)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    return when {
+        h > 0 -> "$h год $m хв"
+        m > 0 -> "$m хв"
+        else -> "${total} с"
+    }
+}
+
+private fun signalColor(signal: SignalStatus): Color = when (signal) {
+    SignalStatus.GOOD -> Color(0xFF2E9E6B)
+    SignalStatus.WEAK -> Color(0xFFE0A100)
+    SignalStatus.REJECTED -> Color(0xFFD93025)
+    SignalStatus.NO_PERMISSION -> Color(0xFFD93025)
+    SignalStatus.SEARCHING -> Color(0xFF7A8481)
+}
+
+private fun statusTitle(state: NavState): String = when (state.signal) {
+    SignalStatus.NO_PERMISSION -> "Немає дозволу на геолокацію"
+    SignalStatus.SEARCHING -> "Пошук супутників…"
+    SignalStatus.GOOD -> "GPS: добрий сигнал · ±${state.accuracyM.toInt()} м"
+    SignalStatus.WEAK -> "GPS: слабкий сигнал · ±${state.accuracyM.toInt()} м"
+    SignalStatus.REJECTED -> "Сигнал відхилено"
+}
