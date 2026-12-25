@@ -51,6 +51,10 @@ class EmulatorSmokeTest {
         // 1. Main screen. A clean install has no map yet.
         waitText("Карту України не завантажено", 60_000)
         capture("screen-start.png")
+        // Turn "follow" off: the emulator GPS position is not in Ukraine,
+        // and the map must stay over Ukraine to show its tiles.
+        clickText("Слідувати: увімк.")
+        waitText("Слідувати", 10_000)
 
         // 2. Open the maps dialog and load the manifest from GitHub.
         clickText("Завантажити карти")

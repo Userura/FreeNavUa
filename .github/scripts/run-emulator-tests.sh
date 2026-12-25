@@ -3,6 +3,9 @@
 # Keeps the test result as the exit code, but always collects the artifacts.
 set +e
 
+# Put the emulator GPS in Kyiv (longitude latitude).
+adb emu geo fix 30.5234 50.4501
+
 ./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
 status=$?
 
