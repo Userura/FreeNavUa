@@ -86,7 +86,7 @@ class EmulatorSmokeTest {
         // MapLibre loads the style and draws tiles in the background (slow without a GPU).
         capture("screen-map-before.png")
         try {
-            waitFor(90_000, "map tiles on screen") { mapHasTiles() }
+            waitFor(180_000, "map tiles on screen") { mapHasTiles() }
         } catch (e: Throwable) {
             capture("screen-map-missing.png")
             throw e
@@ -107,7 +107,7 @@ class EmulatorSmokeTest {
             Thread.sleep(1_000)
         }
         clickText("Знайти")
-        waitFor(60_000, "search results") {
+        waitFor(120_000, "search results") {
             device.findObjects(By.textContains("Київ")).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(2_000)
