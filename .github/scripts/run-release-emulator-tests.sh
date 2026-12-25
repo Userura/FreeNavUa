@@ -10,11 +10,13 @@ adb shell getprop ro.product.cpu.abilist
 adb shell getprop ro.dalvik.vm.native.bridge
 adb shell getprop ro.build.version.release
 
-adb install -r -t release-test/FreeNavUa-test.apk
+adb install -r -t release-apk/FreeNavUa-test.apk
 echo "release install exit=$?"
-adb install -r -t release-test/app-debug-androidTest.apk
+adb install -r -t release-apk/ReleaseSmokeTest.apk
 echo "test install exit=$?"
 adb shell dumpsys package ua.freenav.app | grep -E "versionName|versionCode|debuggable" | head -4
+adb shell pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION
 
 echo "== plain launch of the release app =="
 adb logcat -c
@@ -29,8 +31,8 @@ adb shell am force-stop ua.freenav.app
 
 echo "== instrumented smoke test =="
 # Keep the output on the console and cap the run so a hung test cannot block the job.
-timeout -k 15 1500 adb shell am instrument -w -e class ua.freenav.app.EmulatorSmokeTest \
-  ua.freenav.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
+timeout -k 15 1500 adb shell am instrument -w -e class ua.freenav.app.releasetest.ReleaseSmokeTest \
+  ua.freenav.app.releasetest/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
 status=${PIPESTATUS[0]}
 echo "instrument exit=$status"
 if grep -q "FAILURES" instrument.txt || ! grep -q "OK (1 test)" instrument.txt; then

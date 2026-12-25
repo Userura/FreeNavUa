@@ -43,18 +43,18 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
       - name: Build test APK
-        run: ./gradlew --no-daemon assembleDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+        run: ./gradlew --no-daemon :release-test:assembleDebug "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
 
       - name: Download published release APK
         run: |
-          mkdir -p release-test
-          curl -fsSL -o release-test/FreeNavUa-release.apk "${DATA_URL}FreeNavUa.apk"
-          curl -fsSL -o release-test/manifest.json "${DATA_URL}manifest.json"
-          sha256sum release-test/FreeNavUa-release.apk
+          mkdir -p release-apk
+          curl -fsSL -o release-apk/FreeNavUa-release.apk "${DATA_URL}FreeNavUa.apk"
+          curl -fsSL -o release-apk/manifest.json "${DATA_URL}manifest.json"
+          sha256sum release-apk/FreeNavUa-release.apk
           python3 - <<'EOF'
           import hashlib, json
-          m = json.load(open('release-test/manifest.json'))
-          h = hashlib.sha256(open('release-test/FreeNavUa-release.apk', 'rb').read()).hexdigest()
+          m = json.load(open('release-apk/manifest.json'))
+          h = hashlib.sha256(open('release-apk/FreeNavUa-release.apk', 'rb').read()).hexdigest()
           app = m['app']
           print('manifest app:', app['versionName'], app['versionCode'], app['size'])
           assert h == app['sha256'], 'published APK sha256 does not match manifest'
@@ -69,14 +69,15 @@ jobs:
           # the code, resources and native libs stay the same.
           "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
             --key-pass pass:android --ks-key-alias androiddebugkey \
-            --out release-test/FreeNavUa-test.apk release-test/FreeNavUa-release.apk
-          # Sign the test APK with the same CI key so both APKs share one signature.
+            --out release-apk/FreeNavUa-test.apk release-apk/FreeNavUa-release.apk
+          # Standalone UiAutomator test APK (bundles its own libraries, so it works
+          # against the minified release APK). Signed with the same CI key.
           "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
             --key-pass pass:android --ks-key-alias androiddebugkey \
-            --out release-test/app-debug-androidTest.apk \
-            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          a=$("$BT/apksigner" verify --print-certs release-test/FreeNavUa-test.apk | grep "certificate SHA-256" | head -1)
-          b=$("$BT/apksigner" verify --print-certs release-test/app-debug-androidTest.apk | grep "certificate SHA-256" | head -1)
+            --out release-apk/ReleaseSmokeTest.apk \
+            release-test/build/outputs/apk/debug/release-test-debug.apk
+          a=$("$BT/apksigner" verify --print-certs release-apk/FreeNavUa-test.apk | grep "certificate SHA-256" | head -1)
+          b=$("$BT/apksigner" verify --print-certs release-apk/ReleaseSmokeTest.apk | grep "certificate SHA-256" | head -1)
           echo "release: $a"
           echo "test:    $b"
           test "$a" = "$b"

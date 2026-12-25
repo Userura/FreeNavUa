@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "FreeNavUa"
 include(":app")
+// UiAutomator test APK with its own libraries; used to test the published (minified) release APK.
+include(":release-test")
