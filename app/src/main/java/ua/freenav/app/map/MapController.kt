@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import android.view.animation.DecelerateInterpolator
 import androidx.core.content.ContextCompat
 import org.maplibre.android.geometry.LatLng
@@ -73,6 +75,12 @@ class MapController(private val context: Context) {
     private var styleReady = false
 
     private val accent = ContextCompat.getColor(context, ua.freenav.app.R.color.fn_accent)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Map objects and animators must be changed on the main thread only. */
+    private fun onMainThread(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)
+    }
 
     fun attach(map: MapLibreMap) {
         this.map = map
@@ -197,6 +205,10 @@ class MapController(private val context: Context) {
 
     /** Moves the arrow to a new position and turns it to [bearingDeg]. */
     fun moveTo(lat: Double, lon: Double, bearingDeg: Float, accuracyM: Float) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { moveTo(lat, lon, bearingDeg, accuracyM) }
+            return
+        }
         if (!hasPosition) {
             hasPosition = true
             curLat = lat
@@ -227,6 +239,10 @@ class MapController(private val context: Context) {
 
     /** Turns the arrow smoothly to a new heading without moving it. */
     fun rotateTo(bearingDeg: Float, durationMs: Long = BEARING_ANIM_MS) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { rotateTo(bearingDeg, durationMs) }
+            return
+        }
         if (!hasPosition) {
             curBearing = AngleMath.normalize(bearingDeg)
             return
@@ -250,6 +266,10 @@ class MapController(private val context: Context) {
 
     /** Shows all route variants; the selected one is drawn on top. */
     fun setRoutes(options: List<RouteOption>, selectedIndex: Int, destination: GeoPoint?) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { setRoutes(options, selectedIndex, destination) }
+            return
+        }
         if (!styleReady) return
         val selected = options.getOrNull(selectedIndex)
         if (selected == null) {
@@ -266,6 +286,10 @@ class MapController(private val context: Context) {
     }
 
     fun clearRoute() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { clearRoute() }
+            return
+        }
         if (!styleReady) return
         val empty = FeatureCollection.fromFeatures(emptyList())
         routeAltSource?.setGeoJson(empty)
@@ -275,6 +299,10 @@ class MapController(private val context: Context) {
 
     /** Shows traffic lights (kind 0) and speed cameras (kind 1) near the user. */
     fun setHazards(hazards: List<Hazard>) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { setHazards(hazards) }
+            return
+        }
         if (!styleReady) return
         val features = hazards.map { h ->
             Feature.fromGeometry(Point.fromLngLat(h.lon, h.lat)).apply {
@@ -288,10 +316,12 @@ class MapController(private val context: Context) {
         LineString.fromLngLats(option.points.map { Point.fromLngLat(it.lon, it.lat) })
 
     fun release() {
-        positionAnimator?.cancel()
-        bearingAnimator?.cancel()
-        positionAnimator = null
-        bearingAnimator = null
+        onMainThread {
+            positionAnimator?.cancel()
+            bearingAnimator?.cancel()
+            positionAnimator = null
+            bearingAnimator = null
+        }
     }
 
     fun currentLatLng(): LatLng? = if (hasPosition) LatLng(curLat, curLon) else null
