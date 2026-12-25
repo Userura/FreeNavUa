@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 60
     env:
       DATA_URL: https://github.com/Userura/freenav-data/releases/download/data/
+      # The app is built for phones by default; the x86_64 emulator needs its own native libs.
+      ABI: arm64-v8a,armeabi-v7a,x86_64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,7 +44,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests and test APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest "-PdataUrl=${DATA_URL}"
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
 
       - name: Instrumented test on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -58,7 +60,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set +e
-            ./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}"
+            ./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
             status=$?
             adb shell am start -W -n ua.freenav.app/.MainActivity
             sleep 15
