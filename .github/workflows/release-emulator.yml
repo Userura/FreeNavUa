@@ -35,6 +35,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Create debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Build test APK
         run: ./gradlew --no-daemon assembleDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
 
@@ -63,9 +70,12 @@ jobs:
           "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
             --key-pass pass:android --ks-key-alias androiddebugkey \
             --out release-test/FreeNavUa-test.apk release-test/FreeNavUa-release.apk
-          "$BT/apksigner" verify --print-certs release-test/FreeNavUa-test.apk | head -3
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk release-test/
-          "$BT/apksigner" verify --print-certs release-test/app-debug-androidTest.apk | head -3
+          a=$("$BT/apksigner" verify --print-certs release-test/FreeNavUa-test.apk | grep "certificate SHA-256" | head -1)
+          b=$("$BT/apksigner" verify --print-certs release-test/app-debug-androidTest.apk | grep "certificate SHA-256" | head -1)
+          echo "release: $a"
+          echo "test:    $b"
+          test "$a" = "$b"
 
       - name: Instrumented test on emulator (release APK)
         uses: reactivecircus/android-emulator-runner@v2
