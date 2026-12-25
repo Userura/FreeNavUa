@@ -58,18 +58,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: |
-            set +e
-            ./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
-            status=$?
-            adb shell am start -W -n ua.freenav.app/.MainActivity
-            sleep 15
-            adb exec-out screencap -p > screen-after-test.png
-            for f in $(adb shell ls /data/local/tmp/screen-*.png 2>/dev/null | tr -d '\r'); do
-              adb pull "$f" .
-            done
-            adb logcat -d > logcat.txt
-            exit $status
+          script: bash .github/scripts/run-emulator-tests.sh
 
       - name: Upload emulator artifacts
         if: always()

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs the instrumented test on the emulator and saves screenshots and logs.
+# Keeps the test result as the exit code, but always collects the artifacts.
+set +e
+
+./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+status=$?
+
+# Screenshots saved by the test inside the emulator.
+for f in $(adb shell ls /data/local/tmp/screen-*.png 2>/dev/null | tr -d '\r'); do
+  adb pull "$f" .
+done
+
+# Fallback screenshot of the app after the test.
+adb shell am start -W -n ua.freenav.app/.MainActivity
+sleep 25
+adb exec-out screencap -p > screen-after-test.png
+adb logcat -d > logcat.txt
+
+exit $status

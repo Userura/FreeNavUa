@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -240,9 +241,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         }
 
         if (!mapsState.mapReady) {
+            // Above the bottom dashboard: otherwise the dashboard covers the button on small screens.
             Surface(
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .zIndex(1f)
                     .padding(24.dp),
                 shape = RoundedCornerShape(24.dp),
                 tonalElevation = 3.dp

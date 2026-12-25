@@ -38,14 +38,24 @@ class EmulatorSmokeTest {
 
     @Test
     fun launchCheckUpdatesDownloadMapAndSearch() {
+        try {
+            runFlow()
+        } catch (e: Throwable) {
+            capture("screen-fail.png")
+            throw e
+        }
+    }
+
+    private fun runFlow() {
         // 1. The main screen is shown. A clean install has no map yet.
         compose.waitUntil(60_000) { hasTag("open_maps_btn") }
         compose.waitUntil(30_000) { hasText("Карту України не завантажено") }
         compose.onNodeWithText("Карту України не завантажено").assertIsDisplayed()
+        capture("screen-start.png")
 
         // 2. Open the maps dialog and load the manifest from GitHub.
         compose.onNodeWithTag("download_maps_btn").performClick()
-        compose.waitUntil(15_000) { hasTag("check_updates_btn") }
+        compose.waitUntil(30_000) { hasTag("check_updates_btn") }
         compose.onNodeWithTag("check_updates_btn").performClick()
         compose.waitUntil(120_000) { hasTag("download_map") && hasTag("download_places") }
 
@@ -62,7 +72,7 @@ class EmulatorSmokeTest {
         compose.onNodeWithTag("close_maps_btn").performClick()
         compose.waitUntil(30_000) { !hasText("Карту України не завантажено") }
         compose.waitUntil(30_000) { hasText("Карти: завантажено · керувати") }
-        Thread.sleep(10_000) // let MapLibre load the style and draw tiles
+        Thread.sleep(30_000) // let MapLibre load the style and draw tiles (slow without a GPU)
         capture("screen-map.png")
 
         // 6. Offline address search from the downloaded file.
