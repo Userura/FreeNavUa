@@ -36,6 +36,7 @@ import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripLog
 import ua.freenav.app.trip.TripRecord
 import ua.freenav.app.trip.TripTracker
+import ua.freenav.app.ui.theme.ThemeMode
 import kotlin.math.abs
 import kotlin.math.cos
 
@@ -82,6 +83,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _tripLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRIP_LOG, false))
     val tripLogEnabled: StateFlow<Boolean> = _tripLogEnabled.asStateFlow()
+
+    // ---- Theme choice (light / dark / system) ----
+    private val _themeMode = MutableStateFlow(ThemeMode.fromKey(prefs.getString(KEY_THEME, null)))
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
     private val _trips = MutableStateFlow<List<TripRecord>>(emptyList())
     val trips: StateFlow<List<TripRecord>> = _trips.asStateFlow()
     @Volatile
@@ -510,6 +515,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Local trip log ----
 
+    fun setThemeMode(mode: ThemeMode) {
+        if (_themeMode.value == mode) return
+        _themeMode.value = mode
+        prefs.edit().putString(KEY_THEME, mode.key).apply()
+    }
+
     fun setTripLogEnabled(enabled: Boolean) {
         if (_tripLogEnabled.value == enabled) return
         _tripLogEnabled.value = enabled
@@ -553,6 +564,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private const val PREFS_NAME = "freenav"
         private const val KEY_TRIP_LOG = "trip_log_enabled"
+        private const val KEY_THEME = "theme_mode"
         private const val DEFAULT_DESTINATION = "місце призначення"
         private const val NEARBY_HAZARD_M = 6000.0
         private const val MAX_HAZARDS = 400

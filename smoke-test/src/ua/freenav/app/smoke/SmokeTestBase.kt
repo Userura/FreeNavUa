@@ -53,6 +53,21 @@ abstract class SmokeTestBase {
         clickText("Слідувати: увімк.")
         waitText("Слідувати", 10_000)
 
+        // 1b. Settings menu: open it and switch the theme.
+        val settings = device.findObject(By.desc("Налаштування"))
+        assertTrue("settings button not found", settings != null)
+        settings!!.click()
+        waitText("Налаштування", 20_000)
+        waitText("Світла", 10_000)
+        clickText("Темна")
+        Thread.sleep(1_500)
+        capture("screen-settings-dark.png")
+        clickText("Автоматична")
+        waitText("Світла", 10_000)
+        capture("screen-settings.png")
+        clickText("Закрити")
+        waitFor(20_000, "settings closed") { device.findObjects(By.desc("Налаштування")).isNotEmpty() }
+
         // 2. Open the maps dialog and load the manifest from GitHub.
         clickText("Завантажити карти")
         waitText("Карти та оновлення", 20_000)

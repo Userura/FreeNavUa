@@ -80,6 +80,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import ua.freenav.app.BuildConfig
 import ua.freenav.app.R
 import ua.freenav.app.location.NavState
 import ua.freenav.app.location.SignalStatus
@@ -93,6 +94,7 @@ import ua.freenav.app.obd.ObdState
 import ua.freenav.app.route.RouteAdvisor
 import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripRecord
+import ua.freenav.app.ui.theme.ThemeMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -113,9 +115,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val obdState by viewModel.obdState.collectAsStateWithLifecycle()
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     var showTrips by remember { mutableStateOf(false) }
     var showObd by remember { mutableStateOf(false) }
     var showMaps by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     // Voice input for the search field (Ukrainian, on-device when available).
     val voice = remember { VoiceInput(context) }
@@ -325,6 +329,19 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showSettings = true
+                        },
+                        modifier = Modifier.testTag("settings_btn")
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = "Налаштування",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     OutlinedTextField(
                         value = routeState.query,
                         onValueChange = viewModel::setQuery,
@@ -627,7 +644,170 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 onDismiss = { showMaps = false }
             )
         }
+
+        if (showSettings) {
+            SettingsDialog(
+                themeMode = themeMode,
+                onThemeMode = viewModel::setThemeMode,
+                mapsReady = mapsState.mapReady,
+                onOpenMaps = {
+                    showSettings = false
+                    showMaps = true
+                },
+                tripLogEnabled = tripLogEnabled,
+                onToggleTripLog = viewModel::setTripLogEnabled,
+                onDismiss = { showSettings = false }
+            )
+        }
     }
+}
+
+@Composable
+private fun SettingsDialog(
+    themeMode: ThemeMode,
+    onThemeMode: (ThemeMode) -> Unit,
+    mapsReady: Boolean,
+    onOpenMaps: () -> Unit,
+    tripLogEnabled: Boolean,
+    onToggleTripLog: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(36.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Налаштування", style = MaterialTheme.typography.headlineSmall) },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_settings_btn")) {
+                Text("Закрити")
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Оформлення", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Тема додатка. «Автоматична» повторює тему телефона.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ThemeMode.values().forEach { mode ->
+                    val selected = mode == themeMode
+                    Surface(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onThemeMode(mode) }
+                            .testTag("theme_${mode.key}"),
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = mode.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (selected) {
+                                Text(
+                                    text = "✓",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Дані",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Офлайн-карти", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = if (mapsReady) "Карту України завантажено" else "Карту України не завантажено",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onOpenMaps, modifier = Modifier.testTag("settings_maps_btn")) {
+                        Text("Керувати")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Журнал поїздок", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = if (tripLogEnabled) {
+                                "Зберігається лише на цьому пристрої"
+                            } else {
+                                "Вимкнено: поїздки не записуються"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Мова", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "Українська",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Про додаток",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Text(
+                    text = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+    )
 }
 
 @Composable

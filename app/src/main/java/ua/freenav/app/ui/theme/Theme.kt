@@ -110,12 +110,31 @@ private val ExpressiveTypography = Typography().let { base ->
     )
 }
 
+/** Theme choice in the settings menu. */
+enum class ThemeMode(val key: String, val label: String, val description: String) {
+    LIGHT("light", "Світла", "Завжди світле оформлення"),
+    DARK("dark", "Темна", "Завжди темне оформлення"),
+    SYSTEM("system", "Автоматична", "Як на телефоні");
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        LIGHT -> false
+        DARK -> true
+        SYSTEM -> systemDark
+    }
+
+    companion object {
+        fun fromKey(key: String?): ThemeMode =
+            values().firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
 @Composable
 fun FreeNavUaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val darkTheme = themeMode.isDark(isSystemInDarkTheme())
     val context = LocalContext.current
     val colors = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->

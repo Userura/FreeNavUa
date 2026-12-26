@@ -35,10 +35,10 @@
     }
   ],
   "app": {
-    "versionCode": 22,
-    "versionName": "0.16.0",
+    "versionCode": 23,
+    "versionName": "0.17.0",
     "file": "FreeNavUa.apk",
-    "size": 19666343,
-    "sha256": "f827fc5decafea25088552dcc5d2c72d9de514fd2f2f9c0eacab912f54ecb504"
+    "size": 19667231,
+    "sha256": "7b770f1dae2f5e4d69519d57c9dee6d8611f76237ab0c77a4d619249ff68cced"
   }
 }
