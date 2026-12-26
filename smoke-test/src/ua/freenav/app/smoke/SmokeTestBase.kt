@@ -99,12 +99,12 @@ abstract class SmokeTestBase {
         poisDownload!!.click()
         waitTextBelow("Заклади", "Завантажено · перевірено", 120_000)
 
-        // 5. Download the map (163 MB) and wait for the hash check.
+        // 5. Download the map (about 600 MB) and wait for the hash check.
         scrollToText("Карта України", down = false)
         val mapDownload = findButtonBelow("Карта України", "Завантажити")
         assertTrue("map download button not found", mapDownload != null)
         mapDownload!!.click()
-        waitTextBelow("Карта України", "Завантажено · перевірено", 600_000)
+        waitTextBelow("Карта України", "Завантажено · перевірено", 900_000)
         capture("screen-dialog.png")
 
         // 6. Close the dialog: the "map not loaded" card must disappear.
@@ -121,6 +121,19 @@ abstract class SmokeTestBase {
             throw e
         }
         capture("screen-map.png")
+
+        // 6b. Zoom to street level: the map now shows Ukraine only and has
+        // detailed tiles up to zoom 13 (streets, buildings, house numbers).
+        val cx = device.displayWidth / 2
+        val cy = device.displayHeight * 45 / 100
+        repeat(6) {
+            device.click(cx, cy)
+            Thread.sleep(90)
+            device.click(cx, cy)
+            Thread.sleep(1_800)
+        }
+        Thread.sleep(2_000)
+        capture("screen-map-city.png")
 
         // 7. Offline address search from the downloaded file.
         enterSearchText("Київ")
@@ -140,6 +153,29 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(2_000)
         capture("screen-pois.png")
+
+        // 9. Start a trip from Kyiv to Dnipro and show air alerts in the
+        // districts along the route (live data from alerts.in.ua).
+        enterSearchText("Дніпро")
+        clickText("Знайти")
+        waitFor(120_000, "Dnipro search result") {
+            device.findObjects(By.textContains("Дніпро")).any { it.className != "android.widget.EditText" }
+        }
+        Thread.sleep(1_000)
+        val dest = device.findObjects(By.textContains("Дніпро"))
+            .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
+            .minByOrNull { it.visibleBounds.top }
+        assertTrue("Dnipro result not found", dest != null)
+        dest!!.click()
+        waitText("Почати навігацію", 240_000)
+        clickText("Почати навігацію")
+        waitText("Навігація: Дніпро", 60_000)
+        waitFor(90_000, "route alert status") {
+            hasText("Ракетна небезпека") || hasText("Повітряна тривога") ||
+                hasText("Тривог на маршруті немає") || hasTextContains("Тривоги недоступні")
+        }
+        Thread.sleep(2_000)
+        capture("screen-alerts.png")
     }
 
     /** Types [text] into the search field, replacing what is there. */
@@ -164,6 +200,9 @@ abstract class SmokeTestBase {
     // ---- Helpers ----
 
     private fun hasText(text: String): Boolean = device.findObjects(By.text(text)).isNotEmpty()
+
+    private fun hasTextContains(text: String): Boolean =
+        device.findObjects(By.textContains(text)).isNotEmpty()
 
     private fun waitFor(timeoutMs: Long, what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

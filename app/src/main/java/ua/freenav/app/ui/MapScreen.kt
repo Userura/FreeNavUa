@@ -85,6 +85,8 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import ua.freenav.app.BuildConfig
 import ua.freenav.app.R
+import ua.freenav.app.alerts.AlertLevel
+import ua.freenav.app.alerts.RouteAlertState
 import ua.freenav.app.location.NavState
 import ua.freenav.app.location.SignalStatus
 import ua.freenav.app.map.MapController
@@ -117,6 +119,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val routeState by viewModel.routeState.collectAsStateWithLifecycle()
     val hazards by viewModel.hazards.collectAsStateWithLifecycle()
+    val routeAlerts by viewModel.routeAlerts.collectAsStateWithLifecycle()
     val position by viewModel.position.collectAsStateWithLifecycle()
     val tripLogEnabled by viewModel.tripLogEnabled.collectAsStateWithLifecycle()
     val trips by viewModel.trips.collectAsStateWithLifecycle()
@@ -601,6 +604,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 if (routeState.navigating) {
                     NavigationPanel(
                         routeState = routeState,
+                        routeAlerts = routeAlerts,
                         tripLogEnabled = tripLogEnabled,
                         onToggleVoice = viewModel::toggleVoice,
                         onStop = viewModel::stopNavigation,
@@ -1136,6 +1140,7 @@ private fun RoutePanel(
 @Composable
 private fun NavigationPanel(
     routeState: RouteUiState,
+    routeAlerts: RouteAlertState,
     tripLogEnabled: Boolean,
     onToggleVoice: () -> Unit,
     onStop: () -> Unit,
@@ -1144,6 +1149,7 @@ private fun NavigationPanel(
 ) {
     val guidance = routeState.guidance
     Column {
+        RouteAlertBanner(routeAlerts)
         Text(
             text = "Навігація: ${routeState.destinationName}",
             style = MaterialTheme.typography.titleSmall,
@@ -1242,6 +1248,76 @@ private fun NavigationPanel(
             ) {
                 Text("Завершити")
             }
+        }
+    }
+}
+
+/** Air raid or missile danger in the districts along the route (alerts.in.ua). */
+@Composable
+private fun RouteAlertBanner(state: RouteAlertState) {
+    val top = state.alerts.firstOrNull()
+    if (top != null) {
+        val missile = top.level == AlertLevel.MISSILE
+        val background = if (missile) Color(0xFFB3261E) else Color(0xFFF2A51A)
+        val foreground = if (missile) Color.White else Color(0xFF332400)
+        val title = if (missile) "Ракетна небезпека" else "Повітряна тривога"
+        val names = state.alerts.take(3).joinToString(", ") { it.raion }
+        val more = if (state.alerts.size > 3) " та ще ${state.alerts.size - 3}" else ""
+        val oblasts = state.alerts.map { it.oblast }.distinct().take(2)
+            .joinToString(", ") { it.removeSuffix(" область") }
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp)
+                .testTag("route_alert_banner"),
+            shape = RoundedCornerShape(12.dp),
+            color = background.copy(alpha = 0.94f),
+            contentColor = foreground
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "$names$more · $oblasts",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        return
+    }
+    when {
+        state.loading -> Text(
+            text = "Перевіряю тривоги на маршруті…",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        state.error.isNotBlank() -> Text(
+            text = state.error,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        state.checked -> Row(
+            modifier = Modifier
+                .padding(bottom = 4.dp)
+                .testTag("route_alert_banner"),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(Color(0xFF2E7D32), CircleShape)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Тривог на маршруті немає",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

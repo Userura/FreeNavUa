@@ -4,13 +4,22 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ua.freenav.app.alerts.AlertApi
+import ua.freenav.app.alerts.AlertMatcher
+import ua.freenav.app.alerts.DistrictIndex
+import ua.freenav.app.alerts.RouteAlertState
+import ua.freenav.app.alerts.SitrepParser
 import ua.freenav.app.car.CarNavBridge
 import ua.freenav.app.car.CarNavState
 import ua.freenav.app.location.GeoPoint
@@ -63,6 +72,13 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _hazards = MutableStateFlow<List<Hazard>>(emptyList())
     val hazards: StateFlow<List<Hazard>> = _hazards.asStateFlow()
+
+    // ---- Air alerts on the route (alerts.in.ua, needs internet) ----
+    private val _routeAlerts = MutableStateFlow(RouteAlertState())
+    val routeAlerts: StateFlow<RouteAlertState> = _routeAlerts.asStateFlow()
+    private var alertJob: Job? = null
+    @Volatile
+    private var districtIndex: DistrictIndex? = null
 
     /** Position shown on the map and used for guidance (GPS plus manual shift). */
     private val _position = MutableStateFlow<GeoPoint?>(null)
@@ -171,6 +187,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         CarNavBridge.onStartNavigation = null
         CarNavBridge.onStopNavigation = null
         CarNavBridge.onToggleVoice = null
+        alertJob?.cancel()
         offline.close()
         super.onCleared()
     }
@@ -339,6 +356,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             )
             _routeState.value = next.copy(guidance = GuidanceState(active = true))
             _position.value?.let { handleGuidance(it) }
+            if (next.navigating) startAlertPolling()
         }
     }
 
@@ -427,6 +445,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             error = ""
         )
         _position.value?.let { handleGuidance(it) }
+        startAlertPolling()
     }
 
     fun stopNavigation() {
@@ -434,11 +453,67 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         guide = null
         prompter.stop()
         clearManualShift()
+        stopAlertPolling()
         _position.value = effectivePosition(engine.state.value)
         _routeState.value = _routeState.value.copy(
             navigating = false,
             guidance = GuidanceState()
         )
+    }
+
+    // ---- Air alerts on the route ----
+
+    /** Checks alerts.in.ua at once and then every minute while navigating. */
+    private fun startAlertPolling() {
+        alertJob?.cancel()
+        _routeAlerts.value = RouteAlertState(loading = true)
+        alertJob = viewModelScope.launch {
+            while (isActive && _routeState.value.navigating) {
+                refreshRouteAlerts()
+                delay(ALERT_POLL_MS)
+            }
+        }
+    }
+
+    private fun stopAlertPolling() {
+        alertJob?.cancel()
+        alertJob = null
+        _routeAlerts.value = RouteAlertState()
+    }
+
+    private suspend fun refreshRouteAlerts() {
+        val option = _routeState.value.selected ?: return
+        val points = option.points
+        try {
+            val index = districtIndex ?: withContext(Dispatchers.IO) {
+                synchronized(this@NavViewModel) {
+                    districtIndex ?: DistrictIndex.load(app).also { districtIndex = it }
+                }
+            }
+            val markdown = withContext(Dispatchers.IO) { AlertApi.fetch() }
+            val sitrep = SitrepParser.parse(markdown)
+            val items = withContext(Dispatchers.Default) {
+                AlertMatcher.match(index.alongRoute(points), sitrep)
+            }
+            if (_routeState.value.navigating) {
+                _routeAlerts.value = RouteAlertState(
+                    loading = false,
+                    checked = true,
+                    alerts = items,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (_routeState.value.navigating) {
+                _routeAlerts.value = _routeAlerts.value.copy(
+                    loading = false,
+                    checked = true,
+                    error = "Тривоги недоступні: немає зв'язку з alerts.in.ua"
+                )
+            }
+        }
     }
 
     fun toggleVoice() {
@@ -568,5 +643,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val DEFAULT_DESTINATION = "місце призначення"
         private const val NEARBY_HAZARD_M = 6000.0
         private const val MAX_HAZARDS = 400
+        private const val ALERT_POLL_MS = 60_000L
     }
 }

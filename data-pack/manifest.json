@@ -1,13 +1,13 @@
 {
-  "version": 4,
+  "version": 5,
   "files": [
     {
       "id": "map",
       "name": "Карта України",
-      "description": "Вулиці, вода, землекористування та підписи (масштаб 0–10).",
+      "description": "Україна без сусідніх країн: вулиці, будинки, вода та підписи (масштаб 0–13).",
       "file": "ukraine.pmtiles",
-      "size": 163538809,
-      "sha256": "a65c8f392c119cb27add3746ead371285c3a415cd62eb3524e8f9af58d6b3eaf"
+      "size": 606521536,
+      "sha256": "3cde17ab1892b4a337291c4bc4d53451649ea3e9f57a14734b03ecfaf11f80b5"
     },
     {
       "id": "roads",
@@ -35,10 +35,10 @@
     }
   ],
   "app": {
-    "versionCode": 24,
-    "versionName": "0.18.0",
+    "versionCode": 25,
+    "versionName": "0.19.0",
     "file": "FreeNavUa.apk",
-    "size": 19683615,
-    "sha256": "d0d4c5b0c4302b91b64e375f16794eef08a4add894db27c5635de9b67644dc78"
+    "size": 20117610,
+    "sha256": "4abc4874c1dd44ebe4ebe5de8ea0bfb3ff3102d6ac81e5c6c413f7d4f7a5e8a8"
   }
 }

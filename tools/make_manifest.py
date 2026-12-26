@@ -21,7 +21,7 @@ FILES = [
     {
         "id": "map",
         "name": "Карта України",
-        "description": "Вулиці, вода, землекористування та підписи (масштаб 0–10).",
+        "description": "Україна без сусідніх країн: вулиці, будинки, вода та підписи (масштаб 0–13).",
         "file": "ukraine.pmtiles",
     },
     {
@@ -44,7 +44,7 @@ FILES = [
     },
 ]
 APK = "FreeNavUa.apk"
-VERSION = 4
+VERSION = 5
 
 
 def sha256(path):
