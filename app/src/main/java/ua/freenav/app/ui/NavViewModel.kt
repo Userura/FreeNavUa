@@ -196,6 +196,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         _routeState.value = _routeState.value.copy(query = value)
     }
 
+    /** Shows a search problem, for example a voice input error. */
+    fun reportSearchError(message: String) {
+        _routeState.value = _routeState.value.copy(searching = false, error = message)
+    }
+
     fun search() {
         val query = _routeState.value.query.trim()
         if (query.length < 2) {

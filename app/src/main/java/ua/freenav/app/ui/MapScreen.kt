@@ -1,6 +1,7 @@
 package ua.freenav.app.ui
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
@@ -33,6 +34,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +79,7 @@ import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import ua.freenav.app.R
 import ua.freenav.app.location.NavState
 import ua.freenav.app.location.SignalStatus
 import ua.freenav.app.map.MapController
@@ -110,6 +115,32 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var showTrips by remember { mutableStateOf(false) }
     var showObd by remember { mutableStateOf(false) }
     var showMaps by remember { mutableStateOf(false) }
+
+    // Voice input for the search field (Ukrainian, on-device when available).
+    val voice = remember { VoiceInput(context) }
+    DisposableEffect(Unit) { onDispose { voice.stop() } }
+    var listening by remember { mutableStateOf(false) }
+    val startVoice: () -> Unit = {
+        listening = true
+        voice.start(
+            onText = { text ->
+                listening = false
+                focusManager.clearFocus()
+                viewModel.setQuery(text)
+                viewModel.search()
+            },
+            onError = { message ->
+                listening = false
+                viewModel.reportSearchError(message)
+            }
+        )
+    }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoice()
+        else viewModel.reportSearchError("Голосовий ввід недоступний: немає дозволу на мікрофон")
+    }
     val btPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { showObd = true }
@@ -298,6 +329,27 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         onValueChange = viewModel::setQuery,
                         modifier = Modifier.weight(1f).testTag("search_field"),
                         placeholder = { Text("Пошук адреси в Україні") },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                                        PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        startVoice()
+                                    } else {
+                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                modifier = Modifier.testTag("voice_btn")
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_mic),
+                                    contentDescription = "Голосовий ввід",
+                                    tint = if (listening) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
                         singleLine = true,
                         shape = CircleShape,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
