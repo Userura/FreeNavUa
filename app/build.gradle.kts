@@ -12,8 +12,8 @@ android {
         applicationId = "ua.freenav.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.13.0"
+        versionCode = 19
+        versionName = "0.14.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Base URL of the data server: -PdataUrl=https://example.org/freenav
         val dataUrl = (project.findProperty("dataUrl") as? String?)?.trim().orEmpty()

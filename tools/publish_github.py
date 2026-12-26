@@ -23,7 +23,7 @@ import urllib.request
 
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
-ASSET_ORDER = ["manifest.json", "ukraine.pmtiles", "roads.fnuag", "places.fnuai", "FreeNavUa.apk"]
+ASSET_ORDER = ["manifest.json", "ukraine.pmtiles", "roads.fnuag", "places.fnuai", "pois.fnuap", "FreeNavUa.apk"]
 
 
 def request(method, url, token, data=None, headers=None, raw=False):

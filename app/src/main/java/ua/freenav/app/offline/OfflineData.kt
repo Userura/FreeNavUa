@@ -12,6 +12,7 @@ object OfflineData {
     const val MAP_FILE = "ukraine.pmtiles"
     const val GRAPH_FILE = "roads.fnuag"
     const val SEARCH_FILE = "places.fnuai"
+    const val POIS_FILE = "pois.fnuap"
     private const val ASSET_MAP_SOURCE = "pmtiles://asset://offline/$MAP_FILE"
     private const val ASSET_SPRITE = "asset://offline/sprites/light"
     private const val ASSET_GLYPHS = "asset://offline/fonts/{fontstack}/{range}.pbf"
@@ -27,10 +28,18 @@ object OfflineData {
 
     fun hasSearch(context: Context): Boolean = file(context, SEARCH_FILE).let { it.isFile && it.length() > 0 }
 
+    fun hasPois(context: Context): Boolean = file(context, POIS_FILE).let { it.isFile && it.length() > 0 }
+
     fun loadGraph(context: Context): OfflineGraph = OfflineGraph.load(file(context, GRAPH_FILE))
 
-    fun loadSearch(context: Context): OfflineSearch =
-        file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it) }
+    fun loadSearch(context: Context): OfflineSearch {
+        val pois = if (hasPois(context)) {
+            file(context, POIS_FILE).inputStream().use { OfflineSearch.loadPois(it) }
+        } else {
+            emptyList()
+        }
+        return file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it, pois) }
+    }
 
     /**
      * Style URI for MapLibre. With the map file present it points the style source

@@ -7,16 +7,19 @@ import java.io.InputStream
 import java.util.Locale
 
 /**
- * Offline address search over settlements and named streets from
- * assets/offline/places.fnuai (built by tools/osm/build_offline_data.py).
+ * Offline address and place search over settlements and named streets from
+ * places.fnuai and places of interest from pois.fnuap (both built by
+ * tools/osm/build_offline_data.py).
  */
 class OfflineSearch(
     private val places: List<Place>,
-    private val streets: List<Street>
+    private val streets: List<Street>,
+    private val pois: List<Poi> = emptyList()
 ) {
 
     data class Place(val name: String, val lat: Double, val lon: Double, val rank: Int)
     data class Street(val name: String, val lat: Double, val lon: Double)
+    data class Poi(val name: String, val lat: Double, val lon: Double, val category: Int)
 
     fun search(query: String, limit: Int = 6): List<PlaceResult> {
         val q = normalize(query)
@@ -34,23 +37,43 @@ class OfflineSearch(
                 2 -> 20.0
                 else -> 5.0
             }
-            scored.add(Scored(score + bonus - name.length * 0.3, p.name, p.lat, p.lon, false))
+            scored.add(Scored(score + bonus - name.length * 0.3, p.name, p.lat, p.lon, KIND_PLACE))
         }
         for (s in streets) {
             val name = normalize(s.name)
             val score = baseScore(name, q, tokens)
             if (score <= 0) continue
-            scored.add(Scored(score - 15.0 - name.length * 0.3, s.name, s.lat, s.lon, true))
+            scored.add(Scored(score - 15.0 - name.length * 0.3, s.name, s.lat, s.lon, KIND_STREET))
+        }
+        for (p in pois) {
+            val name = normalize(p.name)
+            var score = baseScore(name, q, tokens)
+            // A category word like "аптека" or "АЗС" finds all places of that kind.
+            if (score <= 0) {
+                val label = normalize(categoryName(p.category))
+                if (label.isNotEmpty() && (label.startsWith(q) || q.startsWith(label))) score = 300.0
+            }
+            if (score <= 0) continue
+            scored.add(Scored(score + 20.0 - name.length * 0.3, p.name, p.lat, p.lon, KIND_POI, p.category))
         }
         if (scored.isEmpty()) return emptyList()
         scored.sortByDescending { it.score }
         val top = scored.take(limit)
         return top.map { item ->
-            val label = if (item.isStreet) {
-                val settlement = nearestSettlement(item.lat, item.lon)?.name
-                if (settlement != null) "${item.name}, $settlement" else item.name
-            } else {
-                item.name
+            val label = when (item.kind) {
+                KIND_STREET -> {
+                    val settlement = nearestSettlement(item.lat, item.lon)?.name
+                    if (settlement != null) "${item.name}, $settlement" else item.name
+                }
+                KIND_POI -> {
+                    val settlement = nearestSettlement(item.lat, item.lon)?.name
+                    val parts = ArrayList<String>(3)
+                    parts.add(item.name)
+                    if (settlement != null) parts.add(settlement)
+                    categoryName(item.category).takeIf { it.isNotEmpty() }?.let { parts.add(it) }
+                    parts.joinToString(", ")
+                }
+                else -> item.name
             }
             PlaceResult(label, item.lat, item.lon)
         }
@@ -61,7 +84,8 @@ class OfflineSearch(
         val name: String,
         val lat: Double,
         val lon: Double,
-        val isStreet: Boolean
+        val kind: Int,
+        val category: Int = -1
     )
 
     private fun baseScore(name: String, q: String, tokens: List<String>): Double {
@@ -90,8 +114,43 @@ class OfflineSearch(
 
     companion object {
         private const val MAGIC = "FNUAI01\u0000"
+        private const val POI_MAGIC = "FNUAP01\u0000"
+        private const val KIND_PLACE = 0
+        private const val KIND_STREET = 1
+        private const val KIND_POI = 2
 
-        fun load(stream: InputStream): OfflineSearch {
+        /** Category labels in the same order as POI_* indexes in tools/osm/build_offline_data.py. */
+        val POI_CATEGORIES = listOf(
+            "магазин", "аптека", "АЗС", "лікарня", "кафе", "банк", "пошта", "парковка",
+            "готель", "транспорт", "автосервіс", "освіта", "спорт", "культура", "ринок"
+        )
+
+        fun categoryName(category: Int): String = POI_CATEGORIES.getOrNull(category).orEmpty()
+
+        /** Loads named places of interest from pois.fnuap. */
+        fun loadPois(stream: InputStream): List<Poi> {
+            DataInputStream(BufferedInputStream(stream)).use { input ->
+                val magic = ByteArray(8)
+                input.readFully(magic)
+                if (String(magic, Charsets.ISO_8859_1) != POI_MAGIC) {
+                    throw IllegalStateException("Пошкоджений файл закладів")
+                }
+                val count = readIntLE(input)
+                val out = ArrayList<Poi>(count)
+                for (i in 0 until count) {
+                    val lat = readFloatLE(input).toDouble()
+                    val lon = readFloatLE(input).toDouble()
+                    val category = input.readUnsignedByte()
+                    val len = readShortLE(input)
+                    val bytes = ByteArray(len)
+                    input.readFully(bytes)
+                    out.add(Poi(String(bytes, Charsets.UTF_8), lat, lon, category))
+                }
+                return out
+            }
+        }
+
+        fun load(stream: InputStream, pois: List<Poi> = emptyList()): OfflineSearch {
             DataInputStream(BufferedInputStream(stream)).use { input ->
                 val magic = ByteArray(8)
                 input.readFully(magic)
@@ -120,7 +179,7 @@ class OfflineSearch(
                     val len = readShortLE(input)
                     streets.add(Street(readName(len), lat, lon))
                 }
-                return OfflineSearch(places, streets)
+                return OfflineSearch(places, streets, pois)
             }
         }
 

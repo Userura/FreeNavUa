@@ -66,7 +66,14 @@ abstract class SmokeTestBase {
         waitTextBelow("Пошук адрес", "Завантажено · перевірено", 300_000)
         capture("screen-places.png")
 
-        // 4. Download the map (163 MB) and wait for the hash check.
+        // 4. Download the place-of-interest data (shops, pharmacies, fuel stations).
+        scrollToText("Заклади", down = true)
+        val poisDownload = findButtonBelow("Заклади", "Завантажити")
+        assertTrue("places of interest download button not found", poisDownload != null)
+        poisDownload!!.click()
+        waitTextBelow("Заклади", "Завантажено · перевірено", 120_000)
+
+        // 5. Download the map (163 MB) and wait for the hash check.
         scrollToText("Карта України", down = false)
         val mapDownload = findButtonBelow("Карта України", "Завантажити")
         assertTrue("map download button not found", mapDownload != null)
@@ -74,7 +81,7 @@ abstract class SmokeTestBase {
         waitTextBelow("Карта України", "Завантажено · перевірено", 600_000)
         capture("screen-dialog.png")
 
-        // 5. Close the dialog: the "map not loaded" card must disappear.
+        // 6. Close the dialog: the "map not loaded" card must disappear.
         scrollToText("Закрити", down = true)
         clickText("Закрити")
         waitFor(30_000, "map card hidden") { !hasText("Карту України не завантажено") }
@@ -89,25 +96,42 @@ abstract class SmokeTestBase {
         }
         capture("screen-map.png")
 
-        // 6. Offline address search from the downloaded file.
-        val search = device.findObject(By.clazz("android.widget.EditText"))
-        assertTrue("search field not found", search != null)
-        search!!.click()
-        Thread.sleep(1_000)
-        runCatching { search.setText("Київ") }
-        Thread.sleep(700)
-        val typed = device.findObjects(By.clazz("android.widget.EditText"))
-            .any { it.text?.contains("Київ") == true }
-        if (!typed) {
-            instrumentation.sendStringSync("Київ")
-            Thread.sleep(1_000)
-        }
+        // 7. Offline address search from the downloaded file.
+        enterSearchText("Київ")
         clickText("Знайти")
         waitFor(120_000, "search results") {
             device.findObjects(By.textContains("Київ")).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(2_000)
         capture("screen-search.png")
+
+        // 8. Offline place search: the word "аптека" finds pharmacies by category.
+        enterSearchText("аптека")
+        clickText("Знайти")
+        waitFor(120_000, "place results") {
+            device.findObjects(By.textContains("аптека")).any { it.className != "android.widget.EditText" }
+        }
+        Thread.sleep(2_000)
+        capture("screen-pois.png")
+    }
+
+    /** Types [text] into the search field, replacing what is there. */
+    private fun enterSearchText(text: String) {
+        val field = device.findObject(By.clazz("android.widget.EditText"))
+        assertTrue("search field not found", field != null)
+        field!!.click()
+        Thread.sleep(1_000)
+        runCatching { field.setText(text) }
+        Thread.sleep(800)
+        val current = device.findObjects(By.clazz("android.widget.EditText"))
+            .firstOrNull()?.text.orEmpty()
+        if (current != text) {
+            // Delete the old text with Backspace, then type with the instrumentation.
+            repeat(current.length + 2) { shellOut("input keyevent 67") }
+            Thread.sleep(400)
+            instrumentation.sendStringSync(text)
+            Thread.sleep(1_000)
+        }
     }
 
     // ---- Helpers ----

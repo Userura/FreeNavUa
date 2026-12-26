@@ -98,6 +98,21 @@ class OfflineDataTest {
         file.outputStream().use { it.write(bb.array(), 0, bb.position()) }
     }
 
+    private fun writePois(file: File, pois: List<Triple<String, Pair<Double, Double>, Int>>) {
+        val bb = ByteBuffer.allocate(1 shl 20).order(ByteOrder.LITTLE_ENDIAN)
+        bb.put("FNUAP01\u0000".toByteArray(Charsets.ISO_8859_1))
+        bb.putInt(pois.size)
+        for ((name, coords, cat) in pois) {
+            val nb = name.toByteArray(Charsets.UTF_8)
+            bb.putFloat(coords.first.toFloat())
+            bb.putFloat(coords.second.toFloat())
+            bb.put(cat.toByte())
+            bb.putShort(nb.size.toShort())
+            bb.put(nb)
+        }
+        file.outputStream().use { it.write(bb.array(), 0, bb.position()) }
+    }
+
     private fun tempFile(name: String): File = File.createTempFile(name, ".tmp").also { it.deleteOnExit() }
 
     // Nodes of a small diamond: A -> B -> D (fast, long) and A -> C -> D (short, slow, dirt).
@@ -261,6 +276,42 @@ class OfflineDataTest {
     }
 
     @Test
+    fun searchFindsPlacesByNameAndCategory() {
+        val sf = tempFile("search-poi")
+        writeSearch(sf, places = listOf(Triple("Київ", 50.45 to 30.52, 0)), streets = emptyList())
+        val pf = tempFile("pois")
+        writePois(
+            pf,
+            listOf(
+                Triple("АТБ-Маркет", 50.45 to 30.52, 0),
+                Triple("Аптека Добрі ліки", 50.46 to 30.53, 1),
+                Triple("АЗС WOG", 50.40 to 30.50, 2)
+            )
+        )
+        val pois = pf.inputStream().use { OfflineSearch.loadPois(it) }
+        val search = sf.inputStream().use { OfflineSearch.load(it, pois) }
+        val byName = search.search("атб")
+        assertTrue(byName.isNotEmpty())
+        assertEquals("АТБ-Маркет, Київ, магазин", byName[0].name)
+        assertTrue(search.search("аптек").any { it.name.contains("Аптека Добрі ліки") })
+        assertTrue(search.search("азс").any { it.name.contains("WOG") })
+        assertEquals("Київ", search.search("київ")[0].name)
+    }
+
+    @Test
+    fun poiFileWithBadMagicIsRejected() {
+        val bad = tempFile("bad-pois")
+        bad.writeText("not a poi file")
+        val failed = try {
+            bad.inputStream().use { OfflineSearch.loadPois(it) }
+            false
+        } catch (_: IllegalStateException) {
+            true
+        }
+        assertTrue("bad POI file must be rejected", failed)
+    }
+
+    @Test
     fun normalizationIgnoresCaseApostrophesAndSpaces() {
         assertEquals("київ", OfflineSearch.normalize("  КИЇВ  "))
         assertEquals("вулиця хрещатик", OfflineSearch.normalize("Вулиця  Хрещатик"))
@@ -298,5 +349,14 @@ class OfflineDataTest {
         assertTrue(search.search("Хрещатик").any { it.name.contains("Хрещатик") })
         assertEquals("Київ", search.search("Київ")[0].name)
         assertTrue(search.search("Львів").any { it.name.startsWith("Львів") })
+
+        val poisFile = File(dir, "pois.fnuap")
+        if (poisFile.exists()) {
+            val pois = poisFile.inputStream().use { OfflineSearch.loadPois(it) }
+            val withPois = searchFile.inputStream().use { OfflineSearch.load(it, pois) }
+            assertEquals("Київ", withPois.search("Київ")[0].name)
+            assertTrue("no pharmacies", withPois.search("аптека").isNotEmpty())
+            assertTrue("no ATB shops", withPois.search("АТБ").any { it.name.contains("АТБ", ignoreCase = true) })
+        }
     }
 }

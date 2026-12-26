@@ -24,13 +24,21 @@
       "file": "places.fnuai",
       "size": 12139498,
       "sha256": "6dc29a696d9adfbabe8672c4d09a8ef77a0867ae17ed5bd665a69aee547ab840"
+    },
+    {
+      "id": "pois",
+      "name": "Заклади",
+      "description": "Магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+      "file": "pois.fnuap",
+      "size": 4674882,
+      "sha256": "3a37ce9eed466f4182f07798486995b3d688d2991aea0783cf82833c7a40a2f0"
     }
   ],
   "app": {
-    "versionCode": 18,
-    "versionName": "0.13.0",
+    "versionCode": 19,
+    "versionName": "0.14.0",
     "file": "FreeNavUa.apk",
     "size": 19666343,
-    "sha256": "56d21b90e94f72afa558d219be1c96290fbae40da78925cf4ee735bf78a767f3"
+    "sha256": "13f01a309e865837f12e64dd1d378e01cbc9c4ae3493a110181febc2ec7ea195"
   }
 }

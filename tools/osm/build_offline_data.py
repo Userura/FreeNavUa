@@ -43,6 +43,48 @@ FLAG_DIRT = 1 << 3
 HAZARD_LIGHT = 0
 HAZARD_CAMERA = 1
 
+# POI categories, the app uses the same order for Ukrainian labels.
+POI_SHOP = 0
+POI_PHARMACY = 1
+POI_FUEL = 2
+POI_MEDICAL = 3
+POI_FOOD = 4
+POI_BANK = 5
+POI_POST = 6
+POI_PARKING = 7
+POI_HOTEL = 8
+POI_TRANSPORT = 9
+POI_CAR_SERVICE = 10
+POI_EDUCATION = 11
+POI_SPORT = 12
+POI_CULTURE = 13
+POI_MARKET = 14
+
+POI_AMENITY = {
+    "pharmacy": POI_PHARMACY,
+    "fuel": POI_FUEL,
+    "hospital": POI_MEDICAL, "clinic": POI_MEDICAL, "doctors": POI_MEDICAL, "dentist": POI_MEDICAL,
+    "cafe": POI_FOOD, "restaurant": POI_FOOD, "fast_food": POI_FOOD, "bar": POI_FOOD, "pub": POI_FOOD,
+    "ice_cream": POI_FOOD,
+    "bank": POI_BANK, "atm": POI_BANK, "bureau_de_change": POI_BANK,
+    "post_office": POI_POST,
+    "parking": POI_PARKING,
+    "bus_station": POI_TRANSPORT,
+    "car_wash": POI_CAR_SERVICE,
+    "school": POI_EDUCATION, "university": POI_EDUCATION, "college": POI_EDUCATION, "kindergarten": POI_EDUCATION,
+    "theatre": POI_CULTURE, "cinema": POI_CULTURE, "library": POI_CULTURE,
+    "marketplace": POI_MARKET,
+}
+POI_TOURISM = {
+    "hotel": POI_HOTEL, "motel": POI_HOTEL, "guest_house": POI_HOTEL, "hostel": POI_HOTEL,
+    "apartment": POI_HOTEL, "camp_site": POI_HOTEL,
+    "museum": POI_CULTURE, "gallery": POI_CULTURE,
+}
+POI_LEISURE = {
+    "fitness_centre": POI_SPORT, "sports_centre": POI_SPORT, "swimming_pool": POI_SPORT, "stadium": POI_SPORT,
+}
+POI_SHOP_CAR = {"car_repair", "car_parts", "tyres", "motorcycle_repair"}
+
 
 def speed_kmh(tags, highway, cls):
     raw = tags.get("maxspeed")
@@ -238,6 +280,50 @@ class HazardPass(osmium.SimpleHandler):
         self.items.append((int(round(loc.lat * 1e7)), int(round(loc.lon * 1e7)), kind, speed))
 
 
+def poi_category(tags):
+    """Category index for a place (shop, pharmacy, fuel station ...) or None."""
+    shop = tags.get("shop")
+    if shop:
+        if shop == "chemist":
+            return POI_PHARMACY
+        if shop in POI_SHOP_CAR:
+            return POI_CAR_SERVICE
+        return POI_SHOP
+    amenity = tags.get("amenity")
+    if amenity in POI_AMENITY:
+        return POI_AMENITY[amenity]
+    tourism = tags.get("tourism")
+    if tourism in POI_TOURISM:
+        return POI_TOURISM[tourism]
+    leisure = tags.get("leisure")
+    if leisure in POI_LEISURE:
+        return POI_LEISURE[leisure]
+    if tags.get("railway") == "station" or tags.get("aeroway") == "aerodrome":
+        return POI_TRANSPORT
+    return None
+
+
+class PoiPass(osmium.SimpleHandler):
+    """Collects named places of interest: shops, pharmacies, fuel stations, cafes and so on."""
+
+    def __init__(self):
+        super().__init__()
+        self.items = []  # (name, lat, lon, category)
+
+    def node(self, n):
+        tags = n.tags
+        cat = poi_category(tags)
+        if cat is None:
+            return
+        name = (tags.get("name:uk") or tags.get("name") or "").strip()
+        if len(name) < 2 or len(name) > 80:
+            return
+        loc = n.location
+        if not loc.valid():
+            return
+        self.items.append((name, loc.lat, loc.lon, cat))
+
+
 class NodePass(osmium.SimpleHandler):
     """Reads coordinates of needed nodes, places and street reference nodes."""
 
@@ -413,6 +499,33 @@ def write_hazards(path, items):
     print(f"hazards written: {path} traffic_lights={lights} cameras={cameras} size={os.path.getsize(path)}")
 
 
+def write_pois(path, items):
+    with open(path, "wb") as f:
+        f.write(b"FNUAP01\0")
+        f.write(struct.pack("<I", len(items)))
+        for name, lat, lon, cat in items:
+            nb = name.encode("utf-8")
+            f.write(struct.pack("<ffBH", lat, lon, cat, len(nb)))
+            f.write(nb)
+    print(f"pois written: {path} count={len(items)} size={os.path.getsize(path)}")
+
+
+def build_pois(pbf, out_dir):
+    pp = PoiPass()
+    pp.apply_file(pbf)
+    # The same name and category in a ~500 m cell is one place.
+    seen = set()
+    items = []
+    for name, lat, lon, cat in pp.items:
+        key = (name.lower(), cat, int(lat * 200), int(lon * 200))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append((name, lat, lon, cat))
+    items.sort(key=lambda x: (x[3], x[0].lower()))
+    write_pois(os.path.join(out_dir, "pois.fnuap"), items)
+
+
 def build_hazards(pbf, out_dir):
     hp = HazardPass()
     hp.apply_file(pbf)
@@ -427,8 +540,12 @@ def main():
     if len(sys.argv) > 3 and sys.argv[3] == "--hazards-only":
         build_hazards(pbf, out_dir)
         return
+    if len(sys.argv) > 3 and sys.argv[3] == "--pois-only":
+        build_pois(pbf, out_dir)
+        return
 
     build_hazards(pbf, out_dir)
+    build_pois(pbf, out_dir)
 
     wp = WayPass()
     wp.apply_file(pbf)
