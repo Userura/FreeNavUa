@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -57,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -349,13 +351,47 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    OutlinedTextField(
-                        value = routeState.query,
-                        onValueChange = viewModel::setQuery,
-                        modifier = Modifier.weight(1f).height(42.dp).testTag("search_field"),
-                        placeholder = { Text("Пошук адреси в Україні", style = MaterialTheme.typography.bodyMedium) },
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        trailingIcon = {
+                    Surface(
+                        modifier = Modifier.weight(1f).height(38.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = acrylicBorder()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (routeState.query.isEmpty()) {
+                                    Text(
+                                        text = "Пошук адреси в Україні",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = routeState.query,
+                                    onValueChange = viewModel::setQuery,
+                                    modifier = Modifier.fillMaxWidth().testTag("search_field"),
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            focusManager.clearFocus()
+                                            viewModel.search()
+                                        }
+                                    )
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
@@ -366,7 +402,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                 },
-                                modifier = Modifier.size(30.dp).testTag("voice_btn")
+                                modifier = Modifier.size(32.dp).testTag("voice_btn")
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_mic),
@@ -376,17 +412,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                focusManager.clearFocus()
-                                viewModel.search()
-                            }
-                        )
-                    )
+                        }
+                    }
                     FilledTonalButton(
                         onClick = {
                             focusManager.clearFocus()
