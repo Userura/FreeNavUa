@@ -133,7 +133,7 @@ abstract class SmokeTestBase {
 
         // 6b. Zoom out to the whole country: only Ukraine is visible now
         // (a mask hides the neighbouring countries).
-        repeat(4) {
+        repeat(5) {
             pinch(cx = device.displayWidth / 2, cy = device.displayHeight * 45 / 100, from = 380f, to = 60f)
             Thread.sleep(1_500)
         }
@@ -159,22 +159,22 @@ abstract class SmokeTestBase {
         Thread.sleep(2_000)
         capture("screen-pois.png")
 
-        // 9. Start a trip from Kyiv to Dnipro and show air alerts in the
+        // 9. Start a trip from Kyiv to Nikopol and show air alerts in the
         // districts along the route (live data from alerts.in.ua).
-        enterSearchText("Дніпро")
+        enterSearchText("Нікополь")
         clickText("Знайти")
-        waitFor(120_000, "Dnipro search result") {
-            device.findObjects(By.textContains("Дніпро")).any { it.className != "android.widget.EditText" }
+        waitFor(120_000, "Nikopol search result") {
+            device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(1_000)
-        val dest = device.findObjects(By.textContains("Дніпро"))
+        val dest = device.findObjects(By.textContains("Нікополь"))
             .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
             .minByOrNull { it.visibleBounds.top }
-        assertTrue("Dnipro result not found", dest != null)
+        assertTrue("Nikopol result not found", dest != null)
         dest!!.click()
         waitText("Почати навігацію", 240_000)
         clickText("Почати навігацію")
-        waitText("Навігація: Дніпро", 60_000)
+        waitText("Навігація: Нікополь", 60_000)
         waitFor(90_000, "route alert status") {
             hasText("Ракетна небезпека") || hasText("Повітряна тривога") ||
                 hasText("Тривог на маршруті немає") || hasTextContains("Тривоги недоступні")
