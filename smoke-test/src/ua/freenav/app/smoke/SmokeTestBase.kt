@@ -2,6 +2,8 @@ package ua.freenav.app.smoke
 
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -99,6 +101,13 @@ abstract class SmokeTestBase {
         poisDownload!!.click()
         waitTextBelow("Заклади", "Завантажено · перевірено", 120_000)
 
+        // 4b. Download the road graph (305 MB) for offline routing.
+        scrollToText("Дороги для маршрутів", down = false)
+        val roadsDownload = findButtonBelow("Дороги для маршрутів", "Завантажити")
+        assertTrue("roads download button not found", roadsDownload != null)
+        roadsDownload!!.click()
+        waitTextBelow("Дороги для маршрутів", "Завантажено · перевірено", 600_000)
+
         // 5. Download the map (about 600 MB) and wait for the hash check.
         scrollToText("Карта України", down = false)
         val mapDownload = findButtonBelow("Карта України", "Завантажити")
@@ -122,18 +131,14 @@ abstract class SmokeTestBase {
         }
         capture("screen-map.png")
 
-        // 6b. Zoom to street level: the map now shows Ukraine only and has
-        // detailed tiles up to zoom 13 (streets, buildings, house numbers).
-        val cx = device.displayWidth / 2
-        val cy = device.displayHeight * 45 / 100
-        repeat(6) {
-            device.click(cx, cy)
-            Thread.sleep(90)
-            device.click(cx, cy)
-            Thread.sleep(1_800)
+        // 6b. Zoom out to the whole country: only Ukraine is visible now
+        // (a mask hides the neighbouring countries).
+        repeat(4) {
+            pinch(cx = device.displayWidth / 2, cy = device.displayHeight * 45 / 100, from = 380f, to = 60f)
+            Thread.sleep(1_500)
         }
-        Thread.sleep(2_000)
-        capture("screen-map-city.png")
+        Thread.sleep(2_500)
+        capture("screen-map-ukraine.png")
 
         // 7. Offline address search from the downloaded file.
         enterSearchText("Київ")
@@ -325,6 +330,48 @@ abstract class SmokeTestBase {
             y += 8
         }
         return colors.size >= 5 && nonBackground > total / 20
+    }
+
+    /** Two-finger pinch gesture on the map at ([cx], [cy]): [from] spread -> [to] spread. */
+    private fun pinch(cx: Int, cy: Int, from: Float, to: Float) {
+        val t0 = android.os.SystemClock.uptimeMillis()
+        val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        fun coords(dx: Float) = Array(2) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = cx + if (i == 0) -dx else dx
+                y = cy.toFloat()
+                pressure = 1f
+                size = 1f
+            }
+        }
+        val automation = instrumentation.uiAutomation
+        automation.injectInputEvent(
+            MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, 1, arrayOf(props[0]), coords(from).copyOf(1), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0),
+            true
+        )
+        automation.injectInputEvent(
+            MotionEvent.obtain(t0, t0, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, props, coords(from), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0),
+            true
+        )
+        val steps = 12
+        for (s in 1..steps) {
+            val t = android.os.SystemClock.uptimeMillis()
+            val dx = from + (to - from) * s / steps
+            automation.injectInputEvent(
+                MotionEvent.obtain(t0, t, MotionEvent.ACTION_MOVE, 2, props, coords(dx), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0),
+                true
+            )
+            Thread.sleep(30)
+        }
+        val tUp = android.os.SystemClock.uptimeMillis()
+        automation.injectInputEvent(
+            MotionEvent.obtain(t0, tUp, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, props, coords(to), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0),
+            true
+        )
+        automation.injectInputEvent(
+            MotionEvent.obtain(t0, tUp, MotionEvent.ACTION_UP, 1, arrayOf(props[0]), coords(to).copyOf(1), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0),
+            true
+        )
     }
 
     private fun shellOut(command: String): ByteArray {
