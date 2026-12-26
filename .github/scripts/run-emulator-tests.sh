@@ -6,7 +6,8 @@ set +e
 # Put the emulator GPS in Kyiv (longitude latitude).
 adb emu geo fix 30.5234 50.4501
 
-./gradlew --no-daemon connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+# Only the app module: ":release-test" has its own emulator workflow.
+./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
 status=$?
 
 # Screenshots saved by the test inside the emulator.
