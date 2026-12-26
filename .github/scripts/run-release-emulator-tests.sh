@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs the published release APK (re-signed for the CI key) and runs the
-# same UiAutomator smoke test against it: launch, maps dialog, downloads, search.
+# Installs the published release APK from GitHub as is, plus a small driver app
+# with its UiAutomator test, and runs the same smoke flow against the release APK:
+# launch, maps dialog, downloads, search.
 set +e
 
 adb emu geo fix 30.5234 50.4501
@@ -10,9 +11,11 @@ adb shell getprop ro.product.cpu.abilist
 adb shell getprop ro.dalvik.vm.native.bridge
 adb shell getprop ro.build.version.release
 
-adb install -r -t release-apk/FreeNavUa-test.apk
+adb install -r -t release-apk/FreeNavUa-release.apk
 echo "release install exit=$?"
-adb install -r -t release-apk/ReleaseSmokeTest.apk
+adb install -r -t release-test/build/outputs/apk/debug/release-test-debug.apk
+echo "driver install exit=$?"
+adb install -r -t release-test/build/outputs/apk/androidTest/debug/release-test-debug-androidTest.apk
 echo "test install exit=$?"
 adb shell dumpsys package ua.freenav.app | grep -E "versionName|versionCode|debuggable" | head -4
 adb shell pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION
@@ -32,7 +35,7 @@ adb shell am force-stop ua.freenav.app
 echo "== instrumented smoke test =="
 # Keep the output on the console and cap the run so a hung test cannot block the job.
 timeout -k 15 1500 adb shell am instrument -w -e class ua.freenav.app.releasetest.ReleaseSmokeTest \
-  ua.freenav.app.releasetest/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
+  ua.freenav.app.releasetest.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
 status=${PIPESTATUS[0]}
 echo "instrument exit=$status"
 if grep -q "FAILURES" instrument.txt || ! grep -q "OK (1 test)" instrument.txt; then

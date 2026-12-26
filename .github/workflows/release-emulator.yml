@@ -6,7 +6,7 @@ on:
 jobs:
   release-emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
     env:
       DATA_URL: https://github.com/Userura/freenav-data/releases/download/data/
       ABI: arm64-v8a,armeabi-v7a,x86_64
@@ -35,15 +35,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Create debug keystore
-        run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Build test APK
-        run: ./gradlew --no-daemon :release-test:assembleDebug "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+      - name: Build driver test APK
+        run: ./gradlew --no-daemon :release-test:assembleDebug :release-test:assembleDebugAndroidTest
 
       - name: Download published release APK
         run: |
@@ -60,27 +53,6 @@ jobs:
           assert h == app['sha256'], 'published APK sha256 does not match manifest'
           print('sha256 matches manifest')
           EOF
-
-      - name: Re-sign release APK with the CI debug key
-        run: |
-          BT="${ANDROID_HOME}/build-tools/35.0.0"
-          # The published APK is signed with the author's debug key and has arm64-v8a libs only.
-          # Re-sign it with this runner's debug key so it matches the test APK signature;
-          # the code, resources and native libs stay the same.
-          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-            --key-pass pass:android --ks-key-alias androiddebugkey \
-            --out release-apk/FreeNavUa-test.apk release-apk/FreeNavUa-release.apk
-          # Standalone UiAutomator test APK (bundles its own libraries, so it works
-          # against the minified release APK). Signed with the same CI key.
-          "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-            --key-pass pass:android --ks-key-alias androiddebugkey \
-            --out release-apk/ReleaseSmokeTest.apk \
-            release-test/build/outputs/apk/debug/release-test-debug.apk
-          a=$("$BT/apksigner" verify --print-certs release-apk/FreeNavUa-test.apk | grep "certificate SHA-256" | head -1)
-          b=$("$BT/apksigner" verify --print-certs release-apk/ReleaseSmokeTest.apk | grep "certificate SHA-256" | head -1)
-          echo "release: $a"
-          echo "test:    $b"
-          test "$a" = "$b"
 
       - name: Instrumented test on emulator (release APK)
         uses: reactivecircus/android-emulator-runner@v2

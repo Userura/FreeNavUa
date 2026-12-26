@@ -1,18 +1,14 @@
 package ua.freenav.app.releasetest
 
-import android.Manifest
-import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
@@ -25,12 +21,7 @@ import java.io.ByteArrayOutputStream
 @RunWith(AndroidJUnit4::class)
 class ReleaseSmokeTest {
 
-    @get:Rule
-    val permissions: GrantPermissionRule = GrantPermissionRule.grant(
-        Manifest.permission.ACCESS_FINE_LOCATION,
-        Manifest.permission.ACCESS_COARSE_LOCATION
-    )
-
+    // Location permissions are granted by the test script (adb shell pm grant).
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
 
@@ -46,10 +37,9 @@ class ReleaseSmokeTest {
     }
 
     private fun runFlow() {
-        val intent = Intent(Intent.ACTION_MAIN)
-            .setClassName("ua.freenav.app", "ua.freenav.app.MainActivity")
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        instrumentation.targetContext.startActivity(intent)
+        // Start the app under test with a shell command: the driver app does not
+        // share a process with it, so UiAutomator talks to it like a real user.
+        shellOut("am start -W -n ua.freenav.app/.MainActivity")
 
         // 1. Main screen. A clean install has no map yet.
         waitText("Карту України не завантажено", 60_000)

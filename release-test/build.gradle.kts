@@ -1,22 +1,22 @@
 plugins {
-    id("com.android.test")
+    id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-// Standalone UiAutomator test APK: it bundles its own libraries, so it can drive
-// the minified release APK (which no longer contains kotlin-stdlib class names).
+// Small driver app with its UiAutomator smoke test. It has its own unminified
+// libraries, so the test can drive the published (minified) release APK of FreeNavUa.
 android {
     namespace = "ua.freenav.app.releasetest"
     compileSdk = 35
 
     defaultConfig {
+        applicationId = "ua.freenav.app.releasetest"
         minSdk = 29
         targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-
-    targetProjectPath = ":app"
-    targetVariant = "debug"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -29,9 +29,9 @@ android {
 }
 
 dependencies {
-    implementation("androidx.test.ext:junit:1.2.1")
-    implementation("androidx.test:runner:1.6.2")
-    implementation("androidx.test:rules:1.6.1")
-    implementation("androidx.test:core:1.6.1")
-    implementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
