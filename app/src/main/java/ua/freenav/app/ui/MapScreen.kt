@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -437,35 +438,38 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 }
             }
 
-            Surface(
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(30.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                tonalElevation = 3.dp,
-                shadowElevation = 3.dp
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(signalColor(state.signal), CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = statusTitle(state),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-                    if (state.note.isNotBlank()) {
-                        Text(
-                            text = state.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 18.dp, top = 2.dp)
-                        )
+            // The status strip shows only when something needs attention.
+            if (state.note.isNotBlank() || state.signal != SignalStatus.GOOD) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 3.dp
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(signalColor(state.signal), CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = statusTitle(state),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        if (state.note.isNotBlank()) {
+                            Text(
+                                text = state.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 14.dp, top = 1.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -474,21 +478,21 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             if (!mapsState.mapReady) {
                 Surface(
                     modifier = Modifier
-                        .padding(top = 10.dp)
+                        .padding(top = 8.dp)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(36.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     tonalElevation = 4.dp,
-                    shadowElevation = 6.dp
+                    shadowElevation = 5.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             "Карту України не завантажено",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             textAlign = TextAlign.Center
                         )
                         Text(
@@ -496,13 +500,13 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 2.dp)
+                            modifier = Modifier.padding(top = 1.dp)
                         )
                         Button(
                             onClick = { showMaps = true },
                             shape = CircleShape,
                             modifier = Modifier
-                                .padding(top = 6.dp)
+                                .padding(top = 4.dp)
                                 .fillMaxWidth()
                                 .testTag("download_maps_btn")
                         ) {
@@ -951,29 +955,33 @@ private fun Dashboard(
     onRequestPermission: () -> Unit,
     onCenter: () -> Unit
 ) {
+    // Extra controls stay folded so the map has more free space.
+    var extrasOpen by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = state.speedKmh.toString(),
-                fontSize = 38.sp,
-                lineHeight = 40.sp,
+                fontSize = 30.sp,
+                lineHeight = 32.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "км/год",
+                text = " км/год",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 3.dp)
             )
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = "Курс ${state.headingDeg.toInt()}°",
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.labelLarge
             )
             val accuracyText = when {
                 state.position == null -> "Позиція: очікування"
@@ -983,13 +991,12 @@ private fun Dashboard(
             Text(
                 text = accuracyText,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 
-    Spacer(modifier = Modifier.size(6.dp))
+    Spacer(modifier = Modifier.size(4.dp))
 
     if (!hasPermission) {
         Button(
@@ -1001,7 +1008,7 @@ private fun Dashboard(
     } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilledTonalButton(
                 onClick = onToggleFollow,
@@ -1016,63 +1023,87 @@ private fun Dashboard(
                 Text("В центр")
             }
         }
-        Spacer(modifier = Modifier.size(6.dp))
-        PositionShiftRow(
-            offsetM = offsetM,
-            onShift = onShift,
-            onReset = onResetShift
-        )
-        Spacer(modifier = Modifier.size(6.dp))
+        Spacer(modifier = Modifier.size(4.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Журнал поїздок", style = MaterialTheme.typography.labelLarge)
+            FilledTonalButton(
+                onClick = onOpenMaps,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("open_maps_btn")
+            ) {
                 Text(
-                    text = if (tripLogEnabled) {
-                        "Зберігається лише на цьому пристрої"
-                    } else {
-                        "Вимкнено: поїздки не записуються"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
-        }
-        TextButton(
-            onClick = onShowTrips,
-            modifier = Modifier.padding(top = 2.dp)
-        ) {
-            Text(if (tripCount == 0) "Поїздки: порожньо" else "Поїздки: $tripCount · відкрити")
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("OBD-II телеметрія", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    text = obdSummary(obdState),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    text = if (mapsReady) "Карти: завантажено · керувати" else "Карти: не завантажено · завантажити",
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = onOpenObd) {
-                Text(if (obdState.connected) "Дані" else "Підключити")
+            OutlinedButton(
+                onClick = { extrasOpen = !extrasOpen },
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier
+                    .width(44.dp)
+                    .testTag("more_btn")
+            ) {
+                Text(
+                    text = if (extrasOpen) "▲" else "▼",
+                    fontSize = 12.sp
+                )
             }
         }
-        FilledTonalButton(
-            onClick = onOpenMaps,
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .fillMaxWidth()
-                .testTag("open_maps_btn")
-        ) {
-            Text(if (mapsReady) "Карти: завантажено · керувати" else "Карти: не завантажено · завантажити")
+        if (extrasOpen) {
+            PositionShiftRow(
+                offsetM = offsetM,
+                onShift = onShift,
+                onReset = onResetShift
+            )
+            Row(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Журнал поїздок", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (tripLogEnabled) {
+                            "Зберігається лише на цьому пристрої"
+                        } else {
+                            "Вимкнено: поїздки не записуються"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+            }
+            TextButton(
+                onClick = onShowTrips,
+                modifier = Modifier.padding(top = 0.dp)
+            ) {
+                Text(if (tripCount == 0) "Поїздки: порожньо" else "Поїздки: $tripCount · відкрити")
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("OBD-II телеметрія", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = obdSummary(obdState),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = onOpenObd) {
+                    Text(if (obdState.connected) "Дані" else "Підключити")
+                }
+            }
         }
     }
 }
