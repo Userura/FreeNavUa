@@ -59,6 +59,11 @@ android {
         // compressed assets fail with "Could not read asset", so store them uncompressed.
         noCompress += listOf("pbf", "json")
     }
+
+    sourceSets {
+        // One shared UiAutomator smoke flow for both the debug and release emulator runs.
+        getByName("androidTest").java.srcDir(rootProject.file("smoke-test/src"))
+    }
 }
 
 dependencies {

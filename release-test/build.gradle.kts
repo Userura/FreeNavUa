@@ -26,6 +26,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    sourceSets {
+        // One shared UiAutomator smoke flow for both the debug and release emulator runs.
+        getByName("androidTest").java.srcDir(rootProject.file("smoke-test/src"))
+    }
 }
 
 dependencies {
