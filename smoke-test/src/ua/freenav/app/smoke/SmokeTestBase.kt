@@ -169,9 +169,17 @@ abstract class SmokeTestBase {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             if (runCatching(condition).getOrDefault(false)) return
+            dismissAnr()
             Thread.sleep(500)
         }
         throw AssertionError("Timeout waiting for: $what")
+    }
+
+    /** Closes a system "isn't responding" dialog if the slow emulator shows one. */
+    private fun dismissAnr() {
+        val wait = device.findObjects(By.text("Wait")).firstOrNull() ?: return
+        runCatching { wait.click() }
+        Thread.sleep(300)
     }
 
     private fun waitText(text: String, timeoutMs: Long) {
@@ -198,6 +206,7 @@ abstract class SmokeTestBase {
         val end = System.currentTimeMillis() + 30_000
         var attempts = 0
         while (System.currentTimeMillis() < end) {
+            dismissAnr()
             val node = device.findObjects(By.text(text)).firstOrNull { it.isEnabled }
             if (node != null && attempts > 0) {
                 node.click()
