@@ -65,6 +65,16 @@ abstract class SmokeTestBase {
         clickText("Автоматична")
         waitText("Світла", 10_000)
         capture("screen-settings.png")
+
+        // 1c. Check for an app update inside the settings menu.
+        scrollToText("Перевірити оновлення", down = true)
+        clickText("Перевірити оновлення")
+        waitFor(60_000, "app update check result") {
+            hasText("У вас остання версія") || hasText("Доступна версія") || hasText("Завантаження:")
+        }
+        Thread.sleep(1_000)
+        capture("screen-settings-update.png")
+        scrollToText("Закрити", down = true)
         clickText("Закрити")
         waitFor(20_000, "settings closed") { device.findObjects(By.desc("Налаштування")).isNotEmpty() }
 

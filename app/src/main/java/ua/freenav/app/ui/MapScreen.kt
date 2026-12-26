@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,11 @@ import ua.freenav.app.obd.ObdState
 import ua.freenav.app.route.RouteAdvisor
 import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripRecord
+import ua.freenav.app.ui.theme.BlurBehind
 import ua.freenav.app.ui.theme.ThemeMode
+import ua.freenav.app.ui.theme.acrylicBorder
+import ua.freenav.app.ui.theme.acrylicDialogColor
+import ua.freenav.app.ui.theme.acrylicSurfaceColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -315,18 +320,19 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .fillMaxWidth()
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(34.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
-                tonalElevation = 3.dp,
-                shadowElevation = 4.dp
+                shape = RoundedCornerShape(22.dp),
+                color = acrylicSurfaceColor(),
+                border = acrylicBorder(),
+                tonalElevation = 0.dp,
+                shadowElevation = 2.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -334,19 +340,21 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             focusManager.clearFocus()
                             showSettings = true
                         },
-                        modifier = Modifier.testTag("settings_btn")
+                        modifier = Modifier.size(36.dp).testTag("settings_btn")
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_settings),
                             contentDescription = "Налаштування",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     OutlinedTextField(
                         value = routeState.query,
                         onValueChange = viewModel::setQuery,
-                        modifier = Modifier.weight(1f).testTag("search_field"),
-                        placeholder = { Text("Пошук адреси в Україні") },
+                        modifier = Modifier.weight(1f).height(42.dp).testTag("search_field"),
+                        placeholder = { Text("Пошук адреси в Україні", style = MaterialTheme.typography.bodyMedium) },
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         trailingIcon = {
                             IconButton(
                                 onClick = {
@@ -358,13 +366,14 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                 },
-                                modifier = Modifier.testTag("voice_btn")
+                                modifier = Modifier.size(30.dp).testTag("voice_btn")
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_mic),
                                     contentDescription = "Голосовий ввід",
                                     tint = if (listening) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         },
@@ -385,8 +394,10 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         },
                         enabled = !routeState.searching,
                         shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .padding(start = 4.dp)
+                            .padding(start = 3.dp)
+                            .height(36.dp)
                             .testTag("search_btn")
                     ) {
                         Text(if (routeState.searching) "Шукаю…" else "Знайти")
@@ -397,16 +408,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             if (routeState.searchResults.isNotEmpty()) {
                 Surface(
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = 6.dp)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(30.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f),
-                    tonalElevation = 4.dp,
-                    shadowElevation = 4.dp
+                    shape = RoundedCornerShape(18.dp),
+                    color = acrylicSurfaceColor(),
+                    border = acrylicBorder(),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 2.dp
                 ) {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 240.dp)
+                            .heightIn(max = 200.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
                         routeState.searchResults.forEachIndexed { index, place ->
@@ -418,7 +430,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                         focusManager.clearFocus()
                                         viewModel.selectPlace(place)
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = place.name.substringBefore(",").trim().ifEmpty { place.name },
@@ -441,16 +453,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             if (routeState.error.isNotBlank()) {
                 Surface(
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = 6.dp)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                    border = acrylicBorder()
                 ) {
                     Text(
                         text = routeState.error,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -459,14 +472,15 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             if (state.note.isNotBlank() || state.signal != SignalStatus.GOOD) {
                 Surface(
                     modifier = Modifier
-                        .padding(top = 6.dp)
+                        .padding(top = 5.dp)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                    tonalElevation = 3.dp,
-                    shadowElevation = 3.dp
+                    shape = RoundedCornerShape(14.dp),
+                    color = acrylicSurfaceColor(),
+                    border = acrylicBorder(),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 2.dp
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -495,16 +509,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             if (!mapsState.mapReady) {
                 Surface(
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = 6.dp)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 5.dp
+                    tonalElevation = 0.dp,
+                    shadowElevation = 2.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -522,8 +537,10 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         Button(
                             onClick = { showMaps = true },
                             shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .padding(top = 4.dp)
+                                .height(36.dp)
                                 .fillMaxWidth()
                                 .testTag("download_maps_btn")
                         ) {
@@ -539,19 +556,20 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp
+            shape = RoundedCornerShape(20.dp),
+            color = acrylicSurfaceColor(),
+            border = acrylicBorder(),
+            tonalElevation = 0.dp,
+            shadowElevation = 4.dp
         ) {
             Column(
                 modifier = Modifier
                     .animateContentSize(
-                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                     )
-                    .padding(10.dp)
+                    .padding(8.dp)
             ) {
                 if (routeState.navigating) {
                     NavigationPanel(
@@ -649,11 +667,14 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             SettingsDialog(
                 themeMode = themeMode,
                 onThemeMode = viewModel::setThemeMode,
-                mapsReady = mapsState.mapReady,
+                mapsState = mapsState,
                 onOpenMaps = {
                     showSettings = false
                     showMaps = true
                 },
+                onCheckUpdates = viewModel::checkUpdates,
+                onDownloadApp = viewModel::downloadAppUpdate,
+                onInstallApp = viewModel::installAppUpdate,
                 tripLogEnabled = tripLogEnabled,
                 onToggleTripLog = viewModel::setTripLogEnabled,
                 onDismiss = { showSettings = false }
@@ -666,23 +687,28 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
 private fun SettingsDialog(
     themeMode: ThemeMode,
     onThemeMode: (ThemeMode) -> Unit,
-    mapsReady: Boolean,
+    mapsState: OfflineUiState,
     onOpenMaps: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadApp: () -> Unit,
+    onInstallApp: () -> Unit,
     tripLogEnabled: Boolean,
     onToggleTripLog: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Налаштування", style = MaterialTheme.typography.headlineSmall) },
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
+        title = { Text("Налаштування", style = MaterialTheme.typography.titleLarge) },
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_settings_btn")) {
                 Text("Закрити")
             }
         },
         text = {
+            BlurBehind()
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Оформлення", style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -694,20 +720,20 @@ private fun SettingsDialog(
                     val selected = mode == themeMode
                     Surface(
                         modifier = Modifier
-                            .padding(top = 6.dp)
+                            .padding(top = 4.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onThemeMode(mode) }
                             .testTag("theme_${mode.key}"),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            Color.White.copy(alpha = 0.06f)
                         }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -744,21 +770,25 @@ private fun SettingsDialog(
                 Text(
                     text = "Дані",
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 16.dp)
+                    modifier = Modifier.padding(top = 12.dp)
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Офлайн-карти", style = MaterialTheme.typography.labelLarge)
                         Text(
-                            text = if (mapsReady) "Карту України завантажено" else "Карту України не завантажено",
+                            text = if (mapsState.mapReady) "Карту України завантажено" else "Карту України не завантажено",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onOpenMaps, modifier = Modifier.testTag("settings_maps_btn")) {
+                    TextButton(
+                        onClick = onOpenMaps,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("settings_maps_btn")
+                    ) {
                         Text("Керувати")
                     }
                 }
@@ -781,7 +811,7 @@ private fun SettingsDialog(
                     Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -794,13 +824,140 @@ private fun SettingsDialog(
                     }
                 }
 
+                // Check and install a new app version without leaving the app.
+                val app = mapsState.appUpdate
+                val dl = mapsState.appDownload
+                Text(
+                    text = "Оновлення додатка",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+                Text(
+                    text = "Зараз: FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                when {
+                    dl is FileStatus.Downloading -> {
+                        Text(
+                            text = "Завантаження: ${progressText(dl.bytes, dl.total)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                        LinearProgressIndicator(
+                            progress = { fraction(dl.bytes, dl.total) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 3.dp)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                    dl is FileStatus.Installed && app != null -> {
+                        Text(
+                            text = "Версія ${app.versionName} готова до встановлення",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                        Button(
+                            onClick = onInstallApp,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .height(34.dp)
+                                .testTag("settings_install_btn")
+                        ) {
+                            Text("Встановити оновлення")
+                        }
+                    }
+                    dl is FileStatus.Failed -> {
+                        Text(
+                            text = "Помилка: ${dl.message}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                        TextButton(
+                            onClick = onDownloadApp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("settings_download_btn")
+                        ) {
+                            Text("Спробувати ще")
+                        }
+                    }
+                    app != null -> {
+                        Text(
+                            text = "Доступна версія ${app.versionName} (${formatBytes(app.sizeBytes)})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                        Button(
+                            onClick = onDownloadApp,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .height(34.dp)
+                                .testTag("settings_download_btn")
+                        ) {
+                            Text("Завантажити оновлення")
+                        }
+                    }
+                    mapsState.checking -> {
+                        Text(
+                            text = "Перевіряю оновлення…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
+                    mapsState.manifest != null -> {
+                        Text(
+                            text = "У вас остання версія",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 3.dp).testTag("settings_update_status")
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = "Натисніть «Перевірити оновлення», щоб знайти нову версію.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
+                }
+                if (mapsState.error.isNotBlank() && dl !is FileStatus.Failed) {
+                    Text(
+                        text = mapsState.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+                if (dl !is FileStatus.Downloading) {
+                    TextButton(
+                        onClick = onCheckUpdates,
+                        enabled = !mapsState.checking,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("settings_check_update_btn")
+                    ) {
+                        Text(if (mapsState.checking) "Перевіряю…" else "Перевірити оновлення")
+                    }
+                }
+
                 Text(
                     text = "Про додаток",
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 16.dp)
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 Text(
-                    text = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    text = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Безкоштовно, без реклами, без облікових записів.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
@@ -932,8 +1089,10 @@ private fun RoutePanel(
         }
         Button(
             onClick = onStart,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
             modifier = Modifier
-                .padding(top = 6.dp)
+                .padding(top = 5.dp)
+                .height(36.dp)
                 .fillMaxWidth()
         ) {
             Text("Почати навігацію")
@@ -1042,13 +1201,17 @@ private fun NavigationPanel(
         ) {
             FilledTonalButton(
                 onClick = onToggleVoice,
-                modifier = Modifier.weight(1f)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
             ) {
                 Text(if (routeState.voiceEnabled) "Голос: увімк." else "Голос: вимк.")
             }
             OutlinedButton(
                 onClick = onStop,
-                modifier = Modifier.weight(1f)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
             ) {
                 Text("Завершити")
             }
@@ -1070,13 +1233,17 @@ private fun PositionShiftRow(
     ) {
         FilledTonalButton(
             onClick = { onShift(100.0) },
-            modifier = Modifier.weight(1f)
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1f).height(32.dp)
         ) {
             Text("↑ 100 м")
         }
         OutlinedButton(
             onClick = { onShift(-100.0) },
-            modifier = Modifier.weight(1f)
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1f).height(32.dp)
         ) {
             Text("↓ 100 м")
         }
@@ -1181,24 +1348,29 @@ private fun Dashboard(
     if (!hasPermission) {
         Button(
             onClick = onRequestPermission,
-            modifier = Modifier.fillMaxWidth()
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().height(34.dp)
         ) {
             Text("Дати дозвіл на геолокацію")
         }
     } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             FilledTonalButton(
                 onClick = onToggleFollow,
-                modifier = Modifier.weight(1f)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
             ) {
                 Text(if (follow) "Слідувати: увімк." else "Слідувати")
             }
             OutlinedButton(
                 onClick = onCenter,
-                modifier = Modifier.weight(1f)
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.weight(1f).height(34.dp)
             ) {
                 Text("В центр")
             }
@@ -1211,26 +1383,32 @@ private fun Dashboard(
         ) {
             FilledTonalButton(
                 onClick = onOpenMaps,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
+                    .height(32.dp)
                     .testTag("open_maps_btn")
             ) {
                 Text(
                     text = if (mapsReady) "Карти: завантажено · керувати" else "Карти: не завантажено · завантажити",
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             OutlinedButton(
                 onClick = { extrasOpen = !extrasOpen },
+                shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(36.dp)
+                    .height(32.dp)
                     .testTag("more_btn")
             ) {
                 Text(
                     text = if (extrasOpen) "▲" else "▼",
-                    fontSize = 12.sp
+                    fontSize = 10.sp
                 )
             }
         }
@@ -1306,13 +1484,15 @@ private fun MapsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_maps_btn")) { Text("Закрити") }
         },
-        title = { Text("Карти та оновлення", style = MaterialTheme.typography.headlineSmall) },
+        title = { Text("Карти та оновлення", style = MaterialTheme.typography.titleLarge) },
         text = {
+            BlurBehind()
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = "Офлайн-карта, дороги та пошук завантажуються один раз. Потім додаток працює без інтернету.",
@@ -1323,7 +1503,8 @@ private fun MapsDialog(
                     onClick = onCheck,
                     enabled = !state.checking,
                     shape = CircleShape,
-                    modifier = Modifier.padding(top = 10.dp).heightIn(min = 52.dp).testTag("check_updates_btn")
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(top = 8.dp).height(38.dp).testTag("check_updates_btn")
                 ) {
                     Text(if (state.checking) "Перевіряю…" else "Перевірити оновлення")
                 }
@@ -1452,11 +1633,11 @@ private fun OfflineFileRow(
 ) {
     val id = item.info.id
     Surface(
-        modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.75f)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
         Text(item.info.name, style = MaterialTheme.typography.titleSmall)
         if (item.info.description.isNotBlank()) {
             Text(
@@ -1584,10 +1765,12 @@ private fun ObdDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("OBD-II адаптер", style = MaterialTheme.typography.headlineSmall) },
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
+        title = { Text("OBD-II адаптер", style = MaterialTheme.typography.titleLarge) },
         text = {
+            BlurBehind()
             Column {
                 Text(
                     text = "Спочатку спарте ELM327 у налаштуваннях Bluetooth телефона.",
@@ -1677,10 +1860,12 @@ private fun TripsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(36.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Журнал поїздок", style = MaterialTheme.typography.headlineSmall) },
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
+        title = { Text("Журнал поїздок", style = MaterialTheme.typography.titleLarge) },
         text = {
+            BlurBehind()
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1705,7 +1890,7 @@ private fun TripsDialog(
                 } else {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 300.dp)
+                            .heightIn(max = 240.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
                         trips.forEach { trip ->

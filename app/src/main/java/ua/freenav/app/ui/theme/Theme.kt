@@ -1,6 +1,9 @@
 package ua.freenav.app.ui.theme
 
 import android.os.Build
+import android.view.View
+import android.view.Window
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -11,11 +14,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 
 // Material 3 Expressive: brighter tonal colors, bolder type and very round shapes.
 private val LightColors = lightColorScheme(
@@ -86,28 +93,71 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2F3A37)
 )
 
+// Compact shapes: menus and dialogs take less space.
 private val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(18.dp),
-    medium = RoundedCornerShape(26.dp),
-    large = RoundedCornerShape(34.dp),
-    extraLarge = RoundedCornerShape(44.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 private val ExpressiveTypography = Typography().let { base ->
     base.copy(
         displaySmall = base.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
         headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 30.sp),
-        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
-        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 22.sp),
-        bodyLarge = base.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 0.2.sp),
-        labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 24.sp),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 18.sp),
+        bodyLarge = base.bodyLarge.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        bodyMedium = base.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+        bodySmall = base.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        labelLarge = base.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.2.sp),
+        labelMedium = base.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.sp),
+        labelSmall = base.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
     )
+}
+
+/** True when the current Material colors are dark. */
+@Composable
+fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+/** Windows 11 style acrylic: a translucent surface that lets the map show through. */
+@Composable
+fun acrylicSurfaceColor(): Color =
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.70f else 0.66f)
+
+/** Acrylic fill for dialog cards: a little denser, so text stays easy to read. */
+@Composable
+fun acrylicDialogColor(): Color =
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.86f else 0.82f)
+
+/** Thin light edge, like the border of Windows 11 acrylic panels. */
+@Composable
+fun acrylicBorder(): BorderStroke =
+    BorderStroke(1.dp, if (isDarkColors()) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f))
+
+/** Blurs the content behind a dialog window on Android 12+ (frosted glass). */
+@Composable
+fun BlurBehind(radiusPx: Int = 54) {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = findDialogWindow(view)
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { window.setBackgroundBlurRadius(radiusPx) }
+        }
+        onDispose { }
+    }
+}
+
+private fun findDialogWindow(view: View): Window? {
+    var view: View? = view
+    while (view != null) {
+        if (view is DialogWindowProvider) return view.window
+        view = view.parent as? View
+    }
+    return null
 }
 
 /** Theme choice in the settings menu. */
