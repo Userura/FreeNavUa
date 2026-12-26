@@ -125,12 +125,19 @@ class ReleaseSmokeTest {
     }
 
     private fun waitTextBelow(title: String, text: String, timeoutMs: Long) {
-        waitFor(timeoutMs, "'$text' below '$title'") {
-            device.findObjects(By.text(text)).any { node ->
-                val t = device.findObjects(By.text(title)).firstOrNull()
-                t != null && node.visibleBounds.top >= t.visibleBounds.top
-            }
-        }
+        waitFor(timeoutMs, "'$text' below '$title'") { nodeBelow(title, text) != null }
+    }
+
+    /** The node with [text] that belongs to the card titled [title]. */
+    private fun nodeBelow(title: String, text: String): UiObject2? {
+        val titles = device.findObjects(By.text(title)).filter { it.visibleBounds.width() > 0 }
+        val label = titles.minByOrNull { it.visibleBounds.top } ?: return null
+        val top = label.visibleBounds.bottom
+        return device.findObjects(By.text(text))
+            .filter { it.visibleBounds.width() > 0 }
+            .filter { it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+            .filter { it.visibleBounds.top >= top && it.visibleBounds.top <= top + 900 }
+            .minByOrNull { it.visibleBounds.top }
     }
 
     private fun clickText(text: String) {
@@ -153,11 +160,12 @@ class ReleaseSmokeTest {
         throw AssertionError("Text '$text' not found to click")
     }
 
+    /** The button with [buttonText] that belongs to the row titled [title]. */
     private fun findButtonBelow(title: String, buttonText: String): UiObject2? {
-        for (attempt in 0..6) {
-            val titleNode = device.findObjects(By.text(title)).firstOrNull()
-            val titleVisible = titleNode != null &&
-                titleNode.visibleBounds.width() > 0 && titleNode.visibleBounds.bottom in 0..device.displayHeight
+        repeat(6) { attempt ->
+            nodeBelow(title, buttonText)?.let { return it }
+            val titleVisible = device.findObjects(By.text(title))
+                .any { it.visibleBounds.width() > 0 && it.visibleBounds.bottom in 0..device.displayHeight }
             if (!titleVisible && attempt > 0) {
                 // Title may be scrolled off the top: look above.
                 scrollDialog(down = false)
@@ -165,16 +173,6 @@ class ReleaseSmokeTest {
                 scrollDialog(down = true)
             }
             Thread.sleep(700)
-            val freshTitle = device.findObjects(By.text(title))
-                .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.bottom in 0..device.displayHeight }
-            if (freshTitle != null) {
-                val button = device.findObjects(By.text(buttonText)).firstOrNull {
-                    it.visibleBounds.top >= freshTitle.visibleBounds.top &&
-                        it.visibleBounds.bottom <= device.displayHeight &&
-                        it.isEnabled
-                }
-                if (button != null) return button
-            }
         }
         return null
     }
