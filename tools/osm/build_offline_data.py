@@ -282,16 +282,17 @@ class HazardPass(osmium.SimpleHandler):
 
 def poi_category(tags):
     """Category index for a place (shop, pharmacy, fuel station ...) or None."""
+    # Amenity first: a pharmacy often has both amenity=pharmacy and a shop tag.
+    amenity = tags.get("amenity")
+    if amenity in POI_AMENITY:
+        return POI_AMENITY[amenity]
     shop = tags.get("shop")
     if shop:
-        if shop == "chemist":
+        if shop in ("chemist", "pharmacy"):
             return POI_PHARMACY
         if shop in POI_SHOP_CAR:
             return POI_CAR_SERVICE
         return POI_SHOP
-    amenity = tags.get("amenity")
-    if amenity in POI_AMENITY:
-        return POI_AMENITY[amenity]
     tourism = tags.get("tourism")
     if tourism in POI_TOURISM:
         return POI_TOURISM[tourism]

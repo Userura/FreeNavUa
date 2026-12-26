@@ -12,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.util.regex.Pattern
 
 /**
  * End-to-end smoke test shared by both emulator runs (debug build and published
@@ -108,8 +109,9 @@ abstract class SmokeTestBase {
         // 8. Offline place search: the word "аптека" finds pharmacies by category.
         enterSearchText("аптека")
         clickText("Знайти")
+        val pharmacy = By.text(Pattern.compile("аптека", Pattern.CASE_INSENSITIVE))
         waitFor(120_000, "place results") {
-            device.findObjects(By.textContains("аптека")).any { it.className != "android.widget.EditText" }
+            device.findObjects(pharmacy).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(2_000)
         capture("screen-pois.png")

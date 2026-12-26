@@ -30,15 +30,15 @@
       "name": "Заклади",
       "description": "Магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
       "file": "pois.fnuap",
-      "size": 4674882,
-      "sha256": "3a37ce9eed466f4182f07798486995b3d688d2991aea0783cf82833c7a40a2f0"
+      "size": 4674875,
+      "sha256": "9feaa5c6fdaa3abef27e07292f0ea0359155d3726fc9c21d8d53c9ea26a0c56a"
     }
   ],
   "app": {
-    "versionCode": 19,
-    "versionName": "0.14.0",
+    "versionCode": 20,
+    "versionName": "0.14.1",
     "file": "FreeNavUa.apk",
     "size": 19666343,
-    "sha256": "13f01a309e865837f12e64dd1d378e01cbc9c4ae3493a110181febc2ec7ea195"
+    "sha256": "950a1b88d6748ce3c174c64c10026923815420ebcdd3547d9a0f99c3e79f4816"
   }
 }
