@@ -91,7 +91,7 @@ abstract class SmokeTestBase {
         val placesDownload = findButtonBelow("Пошук адрес", "Завантажити")
         assertTrue("places download button not found", placesDownload != null)
         placesDownload!!.click()
-        waitTextBelow("Пошук адрес", "Завантажено · перевірено", 300_000)
+        waitCardDownloaded("Пошук адрес", 300_000)
         capture("screen-places.png")
 
         // 4. Download the place-of-interest data (shops, pharmacies, fuel stations).
@@ -99,21 +99,21 @@ abstract class SmokeTestBase {
         val poisDownload = findButtonBelow("Заклади", "Завантажити")
         assertTrue("places of interest download button not found", poisDownload != null)
         poisDownload!!.click()
-        waitTextBelow("Заклади", "Завантажено · перевірено", 120_000)
+        waitCardDownloaded("Заклади", 120_000)
 
         // 4b. Download the road graph (305 MB) for offline routing.
         scrollToText("Дороги для маршрутів", down = false)
         val roadsDownload = findButtonBelow("Дороги для маршрутів", "Завантажити")
         assertTrue("roads download button not found", roadsDownload != null)
         roadsDownload!!.click()
-        waitTextBelow("Дороги для маршрутів", "Завантажено · перевірено", 600_000)
+        waitCardDownloaded("Дороги для маршрутів", 600_000)
 
         // 5. Download the map (about 600 MB) and wait for the hash check.
         scrollToText("Карта України", down = false)
         val mapDownload = findButtonBelow("Карта України", "Завантажити")
         assertTrue("map download button not found", mapDownload != null)
         mapDownload!!.click()
-        waitTextBelow("Карта України", "Завантажено · перевірено", 900_000)
+        waitCardDownloaded("Карта України", 900_000)
         capture("screen-dialog.png")
 
         // 6. Close the dialog: the "map not loaded" card must disappear.
@@ -230,8 +230,27 @@ abstract class SmokeTestBase {
         waitFor(timeoutMs, "text '$text'") { hasText(text) }
     }
 
-    private fun waitTextBelow(title: String, text: String, timeoutMs: Long) {
-        waitFor(timeoutMs, "'$text' below '$title'") { nodeBelow(title, text) != null }
+    /**
+     * Waits until the card with [title] itself shows "Завантажено · перевірено".
+     * The nearest status line under the title belongs to that card, so other
+     * cards below it cannot pass the check early.
+     */
+    private fun waitCardDownloaded(title: String, timeoutMs: Long) {
+        waitFor(timeoutMs, "'Завантажено · перевірено' in '$title'") {
+            val label = device.findObjects(By.text(title))
+                .filter { it.visibleBounds.width() > 0 }
+                .minByOrNull { it.visibleBounds.top } ?: return@waitFor false
+            val top = label.visibleBounds.bottom
+            val statuses = ArrayList<UiObject2>()
+            statuses += device.findObjects(By.textContains("Завантаж"))
+            statuses += device.findObjects(By.textContains("Не завантажено"))
+            statuses += device.findObjects(By.textContains("Помилка"))
+            val nearest = statuses
+                .filter { it.visibleBounds.width() > 0 }
+                .filter { it.visibleBounds.top >= top && it.visibleBounds.top <= top + 900 }
+                .minByOrNull { it.visibleBounds.top }
+            nearest?.text == "Завантажено · перевірено"
+        }
     }
 
     /** The node with [text] that belongs to the card titled [title]. */
