@@ -235,15 +235,18 @@ abstract class SmokeTestBase {
     }
 
     /** The node with [text] that belongs to the card titled [title]. */
-    private fun nodeBelow(title: String, text: String): UiObject2? {
+    private fun nodeBelow(title: String, text: String): UiObject2? = try {
         val titles = device.findObjects(By.text(title)).filter { it.visibleBounds.width() > 0 }
         val label = titles.minByOrNull { it.visibleBounds.top } ?: return null
         val top = label.visibleBounds.bottom
-        return device.findObjects(By.text(text))
+        device.findObjects(By.text(text))
             .filter { it.visibleBounds.width() > 0 }
             .filter { it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
             .filter { it.visibleBounds.top >= top && it.visibleBounds.top <= top + 900 }
             .minByOrNull { it.visibleBounds.top }
+    } catch (_: Throwable) {
+        // The dialog is being redrawn (download progress): retry on the next attempt.
+        null
     }
 
     private fun clickText(text: String) {
