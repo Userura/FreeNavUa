@@ -1215,15 +1215,6 @@ private fun RoutePanel(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (routeState.alertsChecked && routeState.alertsNote.isBlank()) {
-                            val hasAlerts = option.alertRaions.isNotEmpty()
-                            Text(
-                                text = routeAlertSummary(option.alertRaions),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = if (hasAlerts) Color(0xFFB3261E) else Color(0xFF2E7D32)
-                            )
-                        }
                     }
                     Text(
                         text = if (selected) "✓" else "Обрати",
@@ -1238,6 +1229,17 @@ private fun RoutePanel(
             }
         }
 
+        val selectedRoute = routeState.options.getOrNull(routeState.selectedIndex)
+        if (selectedRoute != null && routeState.alertsChecked && routeState.alertsNote.isBlank()) {
+            val hasAlerts = selectedRoute.alertRaions.isNotEmpty()
+            Text(
+                text = routeAlertSummary(selectedRoute.alertRaions),
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = if (hasAlerts) Color(0xFFB3261E) else Color(0xFF2E7D32),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         if (routeState.alertsNote.isNotBlank()) {
             Text(
                 text = routeState.alertsNote,
