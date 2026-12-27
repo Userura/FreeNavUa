@@ -3,11 +3,6 @@ package ua.freenav.app.offline
 import ua.freenav.app.location.GeoPoint
 import ua.freenav.app.route.RouteOption
 
-/** Extra road cost for the router: 1 = normal road, more = costly (for example an alert district). */
-fun interface NodeCost {
-    fun cost(lat: Double, lon: Double): Float
-}
-
 /**
  * Local A* router over [OfflineGraph]. Works without internet.
  * Profiles give different variants: fastest, shortest, avoid dirt roads.
@@ -43,19 +38,14 @@ class OfflineRouter(val graph: OfflineGraph) {
      * Builds up to three distinct route variants between two points.
      * With [truck] = true it builds truck variants only (no dirt, no low bridges).
      */
-    fun routes(
-        from: GeoPoint,
-        to: GeoPoint,
-        truck: Boolean = false,
-        nodeCost: NodeCost? = null
-    ): List<RouteOption> {
+    fun routes(from: GeoPoint, to: GeoPoint, truck: Boolean = false): List<RouteOption> {
         val start = graph.nearestNode(from.lat, from.lon)
         val goal = graph.nearestNode(to.lat, to.lon)
         if (start < 0 || goal < 0) return emptyList()
         val result = ArrayList<RouteOption>(3)
         val profiles = if (truck) Profile.TRUCK else Profile.ALL
         for (profile in profiles) {
-            val option = route(start, goal, profile, result.size, nodeCost) ?: continue
+            val option = route(start, goal, profile, result.size) ?: continue
             val duplicate = result.any { existing -> existing.points == option.points }
             if (!duplicate) result.add(option)
         }
@@ -66,8 +56,7 @@ class OfflineRouter(val graph: OfflineGraph) {
         start: Int,
         goal: Int,
         profile: Profile,
-        index: Int,
-        nodeCost: NodeCost?
+        index: Int
     ): RouteOption? {
         if (start == goal) return null
         val goalLat = graph.lat(goal)
@@ -95,16 +84,12 @@ class OfflineRouter(val graph: OfflineGraph) {
                 val w = weight(e, profile)
                 if (!w.isFinite()) continue
                 val v = graph.edgeTo(e)
-                // Safe route: the road inside an alert district costs more.
-                val p = if (nodeCost != null) nodeCost.cost(graph.lat(v), graph.lon(v)) else 1f
-                val ng = gu + w * p
+                val ng = gu + w
                 if (stamp[v] != runId || ng < gScore[v]) {
                     stamp[v] = runId
                     gScore[v] = ng
                     parent[v] = u
-                    // With alert penalties the remaining cost inside an alert district is
-                    // also higher, so the guide to the goal uses the same factor there.
-                    push(v, ng + heuristic(v, goalLat, goalLon) * p)
+                    push(v, ng + heuristic(v, goalLat, goalLon))
                 }
             }
         }

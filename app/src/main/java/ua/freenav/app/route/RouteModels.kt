@@ -9,7 +9,7 @@ data class RouteOption(
     val distanceM: Double,
     val durationS: Double,
     val points: List<GeoPoint>,
-    /** Alert districts on this route (filled in safe route mode). */
+    /** Alert districts along this route (only for information). */
     val alertRaions: List<RouteAlertItem> = emptyList()
 )
 
@@ -39,12 +39,10 @@ data class RouteUiState(
     val voiceEnabled: Boolean = true,
     val voiceUkrainian: Boolean = true,
     val truckMode: Boolean = false,
-    /** Safe route: go around districts with an alert now (needs internet). */
-    val safeMode: Boolean = false,
-    /** Status of the alert check in safe route mode. */
-    val safeNote: String = "",
-    /** True when alert districts on the routes are known. */
-    val safeAlerts: Boolean = false,
+    /** True when the alerts along the routes were checked (informational only). */
+    val alertsChecked: Boolean = false,
+    /** Note about the alert check, for example when alerts are unavailable. */
+    val alertsNote: String = "",
     val manualOffsetM: Double = 0.0
 ) {
     val selected: RouteOption? get() = options.getOrNull(selectedIndex)

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -721,8 +720,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         onSelect = viewModel::selectRoute,
                         onCancel = viewModel::clearRoute,
                         onStart = viewModel::startNavigation,
-                        onToggleTruck = viewModel::setTruckMode,
-                        onToggleSafe = viewModel::setSafeMode
+                        onToggleTruck = viewModel::setTruckMode
                     )
                 } else {
                     Dashboard(
@@ -1131,8 +1129,7 @@ private fun RoutePanel(
     onSelect: (Int) -> Unit,
     onCancel: () -> Unit,
     onStart: () -> Unit,
-    onToggleTruck: (Boolean) -> Unit,
-    onToggleSafe: (Boolean) -> Unit
+    onToggleTruck: (Boolean) -> Unit
 ) {
     if (routeState.loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1182,39 +1179,6 @@ private fun RoutePanel(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .fillMaxWidth()
-                .toggleable(
-                    value = routeState.safeMode,
-                    role = Role.Switch,
-                    onValueChange = onToggleSafe
-                ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Безпечний маршрут", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    "Оминати райони, де зараз тривога (потрібен інтернет)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
-                checked = routeState.safeMode,
-                onCheckedChange = null
-            )
-        }
-        if (routeState.safeNote.isNotBlank()) {
-            Text(
-                text = routeState.safeNote,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-
         routeState.options.forEachIndexed { index, option ->
             val selected = index == routeState.selectedIndex
             Surface(
@@ -1251,7 +1215,7 @@ private fun RoutePanel(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (routeState.safeMode && routeState.safeAlerts) {
+                        if (routeState.alertsChecked && routeState.alertsNote.isBlank()) {
                             val hasAlerts = option.alertRaions.isNotEmpty()
                             Text(
                                 text = routeAlertSummary(option.alertRaions),
@@ -1272,6 +1236,15 @@ private fun RoutePanel(
                     )
                 }
             }
+        }
+
+        if (routeState.alertsNote.isNotBlank()) {
+            Text(
+                text = routeState.alertsNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
 
         RouteAdvisor.advise(routeState.options, routeState.selectedIndex)?.let { advice ->

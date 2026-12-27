@@ -2,17 +2,10 @@ package ua.freenav.app.offline
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
-import ua.freenav.app.alerts.AlertLevel
-import ua.freenav.app.alerts.DistrictIndex
-import ua.freenav.app.alerts.RaionInfo
-import ua.freenav.app.alerts.SafeRoute
-import ua.freenav.app.alerts.SitrepAlert
 import ua.freenav.app.location.GeoPoint
-import ua.freenav.app.route.RouteOption
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -171,49 +164,6 @@ class OfflineDataTest {
         assertTrue(shortest.durationS > fastest.durationS)
         assertTrue(fastest.points.any { kotlin.math.abs(it.lat - 50.000) < 1e-6 && kotlin.math.abs(it.lon - 30.100) < 1e-6 })
         assertTrue(shortest.points.any { kotlin.math.abs(it.lat - 50.060) < 1e-6 && kotlin.math.abs(it.lon - 30.050) < 1e-6 })
-    }
-
-    @Test
-    fun safeRouteGoesAroundAlertDistrict() {
-        // The fast road goes through B (50.000, 30.100). B is in an alert
-        // district, so the safe route must use C instead.
-        val g = OfflineGraph.load(diamondGraph())
-        val raion = RaionInfo(
-            name = "Тестовий район",
-            oblast = "Тестова область",
-            bbox = doubleArrayOf(30.05, 49.95, 30.20, 50.05),
-            rings = listOf(doubleArrayOf(30.05, 49.95, 30.20, 49.95, 30.20, 50.05, 30.05, 50.05)),
-            aliases = listOf("тестовий")
-        )
-        val index = DistrictIndex(listOf(raion))
-        val alerts = listOf(SitrepAlert("Тестова область", "Тестовий", AlertLevel.MISSILE, wholeOblast = false))
-        // The start and the destination are outside the alert district here.
-        val cost = SafeRoute.penalties(g, index, alerts, GeoPoint(50.060, 30.000), GeoPoint(50.060, 30.100))
-        assertNotNull("no cost for an alert district", cost)
-        assertEquals(SafeRoute.PENALTY_MISSILE, cost!!.cost(50.000, 30.100), 0.01f) // B
-        assertEquals(1f, cost.cost(50.000, 30.000), 0.01f) // A
-        assertEquals(1f, cost.cost(50.060, 30.050), 0.01f) // C
-        assertEquals(1f, cost.cost(50.060, 30.100), 0.01f) // D
-        // No alerts: no cost at all.
-        assertNull(SafeRoute.penalties(g, index, emptyList()))
-
-        val router = OfflineRouter(g)
-        val from = GeoPoint(50.000, 30.000)
-        val to = GeoPoint(50.060, 30.100)
-        fun passesB(opt: RouteOption) = opt.points.any {
-            kotlin.math.abs(it.lat - 50.000) < 1e-6 && kotlin.math.abs(it.lon - 30.100) < 1e-6
-        }
-        fun passesC(opt: RouteOption) = opt.points.any {
-            kotlin.math.abs(it.lat - 50.060) < 1e-6 && kotlin.math.abs(it.lon - 30.050) < 1e-6
-        }
-        assertTrue(passesB(router.routes(from, to)[0]))
-
-        val safe = router.routes(from, to, nodeCost = cost)
-        assertTrue("no safe route", safe.isNotEmpty())
-        // The fastest safe variant goes through C; the dirt-road-avoiding one still
-        // prefers the fast paved road through B, because dirt roads cost more.
-        assertTrue("safe route must go through C", passesC(safe[0]))
-        assertTrue("fastest safe route must not go through B", !passesB(safe[0]))
     }
 
     @Test

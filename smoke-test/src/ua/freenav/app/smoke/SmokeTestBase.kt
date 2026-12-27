@@ -191,18 +191,14 @@ abstract class SmokeTestBase {
         dest!!.click()
         waitText("Почати навігацію", 300_000)
 
-        // 9a. Safe route: go around districts that are under an alert now
-        // (live data from alerts.in.ua). The note tells what happened.
-        waitText("Безпечний маршрут", 10_000)
-        capture("screen-route.png")
-        clickText("Безпечний маршрут")
-        waitFor(300_000, "safe route note") {
-            hasTextContains("Тривоги враховано") || hasTextContains("Тривог в Україні") ||
-                hasTextContains("Тривоги недоступні")
+        // 9a. The route panel only informs about alert districts along the
+        // route (live data from alerts.in.ua); the route itself stays the same.
+        waitFor(120_000, "route panel alert info") {
+            hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
+                hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
         }
-        waitText("Почати навігацію", 30_000)
         Thread.sleep(1_500)
-        capture("screen-safe-route.png")
+        capture("screen-route.png")
         clickText("Почати навігацію")
         waitText("Навігація: Нікополь", 60_000)
         waitFor(90_000, "route alert status") {
