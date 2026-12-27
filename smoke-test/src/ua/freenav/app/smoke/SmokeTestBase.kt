@@ -249,11 +249,25 @@ abstract class SmokeTestBase {
         throw AssertionError("Timeout waiting for: $what")
     }
 
-    /** Closes a system "isn't responding" dialog if the slow emulator shows one. */
+    /**
+     * Closes a system "isn't responding" dialog if the slow emulator shows one.
+     * For the Pixel Launcher "Wait" only hides it for a moment, so close the
+     * launcher instead: it does not belong to the app under test.
+     */
     private fun dismissAnr() {
-        val wait = device.findObjects(By.text("Wait")).firstOrNull() ?: return
-        runCatching { wait.click() }
-        Thread.sleep(300)
+        repeat(3) {
+            val title = device.findObjects(By.textContains("isn't responding")).firstOrNull() ?: return
+            val buttonText = if (title.text.orEmpty().contains("Launcher")) "Close app" else "Wait"
+            val button = device.findObject(By.text(buttonText)) ?: device.findObject(By.text("Wait"))
+            runCatching { button?.click() }
+            // Wait until the dialog is really gone before the next action.
+            val end = System.currentTimeMillis() + 5_000
+            while (System.currentTimeMillis() < end &&
+                device.findObjects(By.textContains("isn't responding")).isNotEmpty()
+            ) {
+                Thread.sleep(250)
+            }
+        }
     }
 
     private fun waitText(text: String, timeoutMs: Long) {
