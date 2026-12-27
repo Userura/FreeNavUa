@@ -196,11 +196,11 @@ abstract class SmokeTestBase {
         waitText("Безпечний маршрут", 10_000)
         capture("screen-route.png")
         clickText("Безпечний маршрут")
-        waitFor(180_000, "safe route note") {
+        waitFor(300_000, "safe route note") {
             hasTextContains("Тривоги враховано") || hasTextContains("Тривог в Україні") ||
                 hasTextContains("Тривоги недоступні")
         }
-        waitText("Почати навігацію", 300_000)
+        waitText("Почати навігацію", 30_000)
         Thread.sleep(1_500)
         capture("screen-safe-route.png")
         clickText("Почати навігацію")

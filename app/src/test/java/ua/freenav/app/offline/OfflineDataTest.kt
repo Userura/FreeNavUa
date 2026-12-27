@@ -2,6 +2,7 @@ package ua.freenav.app.offline
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -187,12 +188,14 @@ class OfflineDataTest {
         val index = DistrictIndex(listOf(raion))
         val alerts = listOf(SitrepAlert("Тестова область", "Тестовий", AlertLevel.MISSILE, wholeOblast = false))
         // The start and the destination are outside the alert district here.
-        val penalty = SafeRoute.penalties(g, index, alerts, GeoPoint(50.060, 30.000), GeoPoint(50.060, 30.100))
-        assertNotNull("no penalty for an alert district", penalty)
-        assertEquals(SafeRoute.PENALTY_MISSILE, penalty!![1], 0.01f)
-        assertEquals(1f, penalty[0], 0.01f)
-        assertEquals(1f, penalty[2], 0.01f)
-        assertEquals(1f, penalty[3], 0.01f)
+        val cost = SafeRoute.penalties(g, index, alerts, GeoPoint(50.060, 30.000), GeoPoint(50.060, 30.100))
+        assertNotNull("no cost for an alert district", cost)
+        assertEquals(SafeRoute.PENALTY_MISSILE, cost!!.cost(50.000, 30.100), 0.01f) // B
+        assertEquals(1f, cost.cost(50.000, 30.000), 0.01f) // A
+        assertEquals(1f, cost.cost(50.060, 30.050), 0.01f) // C
+        assertEquals(1f, cost.cost(50.060, 30.100), 0.01f) // D
+        // No alerts: no cost at all.
+        assertNull(SafeRoute.penalties(g, index, emptyList()))
 
         val router = OfflineRouter(g)
         val from = GeoPoint(50.000, 30.000)
@@ -205,7 +208,7 @@ class OfflineDataTest {
         }
         assertTrue(passesB(router.routes(from, to)[0]))
 
-        val safe = router.routes(from, to, nodePenalty = penalty)
+        val safe = router.routes(from, to, nodeCost = cost)
         assertTrue("no safe route", safe.isNotEmpty())
         // The fastest safe variant goes through C; the dirt-road-avoiding one still
         // prefers the fast paved road through B, because dirt roads cost more.

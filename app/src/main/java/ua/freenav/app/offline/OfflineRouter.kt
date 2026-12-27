@@ -3,6 +3,11 @@ package ua.freenav.app.offline
 import ua.freenav.app.location.GeoPoint
 import ua.freenav.app.route.RouteOption
 
+/** Extra road cost for the router: 1 = normal road, more = costly (for example an alert district). */
+fun interface NodeCost {
+    fun cost(lat: Double, lon: Double): Float
+}
+
 /**
  * Local A* router over [OfflineGraph]. Works without internet.
  * Profiles give different variants: fastest, shortest, avoid dirt roads.
@@ -42,16 +47,15 @@ class OfflineRouter(val graph: OfflineGraph) {
         from: GeoPoint,
         to: GeoPoint,
         truck: Boolean = false,
-        nodePenalty: FloatArray? = null
+        nodeCost: NodeCost? = null
     ): List<RouteOption> {
         val start = graph.nearestNode(from.lat, from.lon)
         val goal = graph.nearestNode(to.lat, to.lon)
         if (start < 0 || goal < 0) return emptyList()
-        val penalty = nodePenalty?.takeIf { it.size == n }
         val result = ArrayList<RouteOption>(3)
         val profiles = if (truck) Profile.TRUCK else Profile.ALL
         for (profile in profiles) {
-            val option = route(start, goal, profile, result.size, penalty) ?: continue
+            val option = route(start, goal, profile, result.size, nodeCost) ?: continue
             val duplicate = result.any { existing -> existing.points == option.points }
             if (!duplicate) result.add(option)
         }
@@ -63,7 +67,7 @@ class OfflineRouter(val graph: OfflineGraph) {
         goal: Int,
         profile: Profile,
         index: Int,
-        penalty: FloatArray?
+        nodeCost: NodeCost?
     ): RouteOption? {
         if (start == goal) return null
         val goalLat = graph.lat(goal)
@@ -92,7 +96,7 @@ class OfflineRouter(val graph: OfflineGraph) {
                 if (!w.isFinite()) continue
                 val v = graph.edgeTo(e)
                 // Safe route: the road inside an alert district costs more.
-                val p = if (penalty != null) penalty[v] else 1f
+                val p = if (nodeCost != null) nodeCost.cost(graph.lat(v), graph.lon(v)) else 1f
                 val ng = gu + w * p
                 if (stamp[v] != runId || ng < gScore[v]) {
                     stamp[v] = runId

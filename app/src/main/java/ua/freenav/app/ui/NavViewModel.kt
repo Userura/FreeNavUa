@@ -444,11 +444,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                                 raw = normal
                             } else {
                                 val corridor = normal.flatMap { it.points }
-                                val penalty = withContext(Dispatchers.Default) {
+                                val alertCost = withContext(Dispatchers.Default) {
                                     SafeRoute.penalties(r.graph, index, sitrep, from, dest, corridor)
                                 }
-                                val safeRoutes = if (penalty == null) emptyList()
-                                else withContext(Dispatchers.Default) { r.routes(from, dest, truck, penalty) }
+                                val safeRoutes = if (alertCost == null) emptyList()
+                                else withContext(Dispatchers.Default) { r.routes(from, dest, truck, alertCost) }
                                 if (safeRoutes.isEmpty()) {
                                     // No detour without alert districts: keep the normal route.
                                     safeNote = SAFE_FALLBACK

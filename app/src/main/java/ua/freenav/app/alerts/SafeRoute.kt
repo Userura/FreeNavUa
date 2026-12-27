@@ -1,6 +1,7 @@
 package ua.freenav.app.alerts
 
 import ua.freenav.app.location.GeoPoint
+import ua.freenav.app.offline.NodeCost
 import ua.freenav.app.offline.OfflineGraph
 import kotlin.math.cos
 import kotlin.math.sqrt
@@ -18,10 +19,13 @@ object SafeRoute {
     const val CORRIDOR_KM = 50.0
 
     /**
-     * Builds the node penalty array for OfflineRouter: 1 = normal road,
-     * [PENALTY_AIR] / [PENALTY_MISSILE] = the node is in a district with an alert.
+     * Builds the road cost for OfflineRouter: 1 = normal road,
+     * [PENALTY_AIR] / [PENALTY_MISSILE] = inside a district with an alert.
      * With [corridor] only districts near those route points are taken into account.
      * Returns null when no road node is inside an alert district.
+     *
+     * The districts are marked on a 1 km grid, so the cost takes only a small
+     * array (about 0.2-2 MB) and not a full array per road node.
      */
     fun penalties(
         graph: OfflineGraph,
@@ -30,7 +34,7 @@ object SafeRoute {
         origin: GeoPoint? = null,
         destination: GeoPoint? = null,
         corridor: List<GeoPoint>? = null
-    ): FloatArray? {
+    ): NodeCost? {
         val skip = ArrayList<RaionInfo>()
         for (p in listOfNotNull(origin, destination)) {
             index.find(p.lat, p.lon)?.let { if (skip.none { s -> s === it }) skip.add(it) }
@@ -41,37 +45,41 @@ object SafeRoute {
         }
         if (hit.isEmpty()) return null
 
-        // Districts are marked on a 1 km grid: a cell is under alert when its
-        // centre is inside the district. This is much faster than a point test
-        // for every road node and is accurate to about 1 km at the border.
-        val cells = ByteArray(GRID_ROWS * GRID_COLS)
-        val cellLevel = floatArrayOf(0f, PENALTY_AIR.toFloat(), PENALTY_MISSILE.toFloat())
+        var row0 = Int.MAX_VALUE
+        var row1 = Int.MIN_VALUE
+        var col0 = Int.MAX_VALUE
+        var col1 = Int.MIN_VALUE
+        for ((raion, _) in hit) {
+            val b = raion.bbox
+            row0 = minOf(row0, rowOf(b[1]).coerceIn(0, GRID_ROWS - 1))
+            row1 = maxOf(row1, rowOf(b[3]).coerceIn(0, GRID_ROWS - 1))
+            col0 = minOf(col0, colOf(b[0]).coerceIn(0, GRID_COLS - 1))
+            col1 = maxOf(col1, colOf(b[2]).coerceIn(0, GRID_COLS - 1))
+        }
+        val rows = row1 - row0 + 1
+        val cols = col1 - col0 + 1
+        val cells = ByteArray(rows * cols)
         var anyCell = false
         for ((raion, level) in hit) {
             val v = (if (level == AlertLevel.MISSILE) 2 else 1).toByte()
-            if (rasterize(raion, v, cells)) anyCell = true
+            if (rasterize(raion, v, cells, row0, col0, rows, cols)) anyCell = true
         }
         if (!anyCell) return null
 
-        val penalty = FloatArray(graph.nodeCount) { 1f }
-        var marked = 0
-        for ((raion, level) in hit) {
-            val p = if (level == AlertLevel.MISSILE) PENALTY_MISSILE else PENALTY_AIR
+        // At least one road node must be reached, otherwise there is nothing to avoid.
+        var reached = false
+        for ((raion, _) in hit) {
             val b = raion.bbox
             graph.forEachNodeInBox(b[1], b[0], b[3], b[2]) { node ->
-                val row = rowOf(graph.lat(node)).coerceIn(0, GRID_ROWS - 1)
-                val col = colOf(graph.lon(node)).coerceIn(0, GRID_COLS - 1)
-                val v = cells[row * GRID_COLS + col].toInt()
-                if (v > 0) {
-                    val pv = cellLevel[v]
-                    if (penalty[node] < pv) {
-                        penalty[node] = pv
-                        marked++
-                    }
-                }
+                if (reached) return@forEachNodeInBox
+                val r = rowOf(graph.lat(node)) - row0
+                val c = colOf(graph.lon(node)) - col0
+                if (r in 0 until rows && c in 0 until cols && cells[r * cols + c] > 0) reached = true
             }
+            if (reached) break
         }
-        return if (marked > 0) penalty else null
+        if (!reached) return null
+        return GridCost(cells, row0, col0, rows, cols)
     }
 
     // Cell grid for the whole country: 0.01 degree, about 1 km.
@@ -80,21 +88,44 @@ object SafeRoute {
     private const val GRID_LON0 = 22.0
     private const val GRID_ROWS = 900   // 44.0 .. 53.0
     private const val GRID_COLS = 1900  // 22.0 .. 41.0
+    private val COST = floatArrayOf(1f, PENALTY_AIR, PENALTY_MISSILE)
 
     private fun rowOf(lat: Double): Int = ((lat - GRID_LAT0) / GRID_STEP).toInt()
     private fun colOf(lon: Double): Int = ((lon - GRID_LON0) / GRID_STEP).toInt()
 
+    /** Road cost from the alert grid. */
+    private class GridCost(
+        private val cells: ByteArray,
+        private val row0: Int,
+        private val col0: Int,
+        private val rows: Int,
+        private val cols: Int
+    ) : NodeCost {
+        override fun cost(lat: Double, lon: Double): Float {
+            val r = rowOf(lat) - row0
+            val c = colOf(lon) - col0
+            if (r < 0 || r >= rows || c < 0 || c >= cols) return 1f
+            return COST[cells[r * cols + c].toInt() and 0xFF]
+        }
+    }
+
     /** Marks grid cells whose centres are inside the district; true when any cell is marked. */
-    private fun rasterize(raion: RaionInfo, v: Byte, cells: ByteArray): Boolean {
+    private fun rasterize(
+        raion: RaionInfo,
+        v: Byte,
+        cells: ByteArray,
+        row0: Int,
+        col0: Int,
+        rows: Int,
+        cols: Int
+    ): Boolean {
         val b = raion.bbox
-        val row1 = rowOf(b[1]).coerceIn(0, GRID_ROWS - 1)
-        val row2 = rowOf(b[3]).coerceIn(0, GRID_ROWS - 1)
-        val col1 = colOf(b[0]).coerceIn(0, GRID_COLS - 1)
-        val col2 = colOf(b[2]).coerceIn(0, GRID_COLS - 1)
-        val cMin = minOf(col1, col2)
-        val cMax = maxOf(col1, col2)
+        val r1 = rowOf(b[1]).coerceIn(0, GRID_ROWS - 1)
+        val r2 = rowOf(b[3]).coerceIn(0, GRID_ROWS - 1)
+        val c1 = colOf(b[0]).coerceIn(0, GRID_COLS - 1)
+        val c2 = colOf(b[2]).coerceIn(0, GRID_COLS - 1)
         var any = false
-        for (row in minOf(row1, row2)..maxOf(row1, row2)) {
+        for (row in minOf(r1, r2)..maxOf(r1, r2)) {
             val lat = GRID_LAT0 + (row + 0.5) * GRID_STEP
             // Where the horizontal line at this latitude crosses the district borders.
             val xs = ArrayList<Double>(16)
@@ -115,14 +146,19 @@ object SafeRoute {
             }
             if (xs.isEmpty()) continue
             xs.sort()
-            val base = row * GRID_COLS
+            val localRow = row - row0
+            if (localRow < 0 || localRow >= rows) continue
             var k = 0
-            for (col in cMin..cMax) {
+            for (col in minOf(c1, c2)..maxOf(c1, c2)) {
                 val lon = GRID_LON0 + (col + 0.5) * GRID_STEP
                 while (k < xs.size && xs[k] <= lon) k++
-                if (((xs.size - k) and 1) == 1 && cells[base + col] < v) {
-                    cells[base + col] = v
-                    any = true
+                val localCol = col - col0
+                if (((xs.size - k) and 1) == 1 && localCol in 0 until cols) {
+                    val at = localRow * cols + localCol
+                    if (cells[at] < v) {
+                        cells[at] = v
+                        any = true
+                    }
                 }
             }
         }
