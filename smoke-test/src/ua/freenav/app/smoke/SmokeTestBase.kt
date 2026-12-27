@@ -338,6 +338,8 @@ abstract class SmokeTestBase {
 
     private fun scrollToText(text: String, down: Boolean) {
         repeat(8) {
+            // A slow emulator can show an "isn't responding" dialog over the app.
+            dismissAnr()
             val node = device.findObjects(By.text(text))
                 .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
             if (node != null) return
@@ -348,6 +350,7 @@ abstract class SmokeTestBase {
     }
 
     private fun scrollDialog(down: Boolean) {
+        dismissAnr()
         val direction = if (down) Direction.DOWN else Direction.UP
         val scrollable = device.findObject(By.scrollable(true))
         if (scrollable != null) {
