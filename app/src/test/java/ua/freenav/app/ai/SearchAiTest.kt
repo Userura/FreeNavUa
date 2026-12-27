@@ -177,6 +177,11 @@ class SearchAiTest {
         assertTrue(found.results.isNotEmpty())
         assertTrue(found.results[0].name.contains("Аптека Добрі ліки"))
         assertTrue(found.note.contains("поруч"))
+
+        // A pure category request puts a place named like the request first.
+        val byCategory = search.searchSmart("аптека", 6)
+        assertTrue(byCategory.results.isNotEmpty())
+        assertTrue(byCategory.results[0].name.startsWith("Аптека"))
     }
 
     @Test

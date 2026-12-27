@@ -96,7 +96,14 @@ class OfflineSearch(
                 } else {
                     score = 500.0
                 }
-                hits.add(Scored(score + 20.0 - normalize(p.name).length * 0.3, p.name, p.lat, p.lon, KIND_POI, category, fuzzy))
+                // A place whose own name matches the request ("Аптека") goes first.
+                val nameBonus = if (categoryOnly) matchName(normalize(p.name), variants).score else 0.0
+                hits.add(
+                    Scored(
+                        score + nameBonus + 20.0 - normalize(p.name).length * 0.3,
+                        p.name, p.lat, p.lon, KIND_POI, category, fuzzy
+                    )
+                )
             }
         }
 
