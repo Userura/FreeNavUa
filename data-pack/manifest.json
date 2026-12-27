@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "files": [
     {
       "id": "map",
@@ -32,13 +32,21 @@
       "file": "pois.fnuap",
       "size": 4674875,
       "sha256": "9feaa5c6fdaa3abef27e07292f0ea0359155d3726fc9c21d8d53c9ea26a0c56a"
+    },
+    {
+      "id": "addresses",
+      "name": "Адреси будинків",
+      "description": "Точні адреси будинків з усіх областей України та номери будинків на карті.",
+      "file": "addresses.fnuah",
+      "size": 28547517,
+      "sha256": "43526b899e44274fc8e0eb04db49b403d548b1815cf119a944c6f97bcf8a555e"
     }
   ],
   "app": {
-    "versionCode": 25,
-    "versionName": "0.19.0",
+    "versionCode": 26,
+    "versionName": "0.20.0",
     "file": "FreeNavUa.apk",
-    "size": 20117610,
-    "sha256": "4abc4874c1dd44ebe4ebe5de8ea0bfb3ff3102d6ac81e5c6c413f7d4f7a5e8a8"
+    "size": 20662476,
+    "sha256": "4a889ffbb0f9cf013921eff196de231fb69cb8387e36590b449f97fbd464695f"
   }
 }

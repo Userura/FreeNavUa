@@ -101,6 +101,13 @@ abstract class SmokeTestBase {
         poisDownload!!.click()
         waitCardDownloaded("Заклади", 120_000)
 
+        // 4a. Download the exact house address index (about 28 MB).
+        scrollToText("Адреси будинків", down = true)
+        val addressesDownload = findButtonBelow("Адреси будинків", "Завантажити")
+        assertTrue("address index download button not found", addressesDownload != null)
+        addressesDownload!!.click()
+        waitCardDownloaded("Адреси будинків", 180_000)
+
         // 4b. Download the road graph (305 MB) for offline routing.
         scrollToText("Дороги для маршрутів", down = false)
         val roadsDownload = findButtonBelow("Дороги для маршрутів", "Завантажити")
@@ -148,6 +155,16 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(2_000)
         capture("screen-search.png")
+
+        // 7a. Exact house address from the offline address index.
+        enterSearchText("Київ Хрещатик 22")
+        clickText("Знайти")
+        waitFor(120_000, "house address result") {
+            device.findObjects(By.textContains("Хрещатик, 22"))
+                .any { it.className != "android.widget.EditText" }
+        }
+        Thread.sleep(2_000)
+        capture("screen-address.png")
 
         // 8. Offline place search: the word "аптека" finds pharmacies by category.
         enterSearchText("аптека")

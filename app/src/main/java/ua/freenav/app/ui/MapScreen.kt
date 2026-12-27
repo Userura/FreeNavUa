@@ -6,11 +6,15 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +63,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -125,6 +131,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val obdState by viewModel.obdState.collectAsStateWithLifecycle()
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
+    val mapAddresses by viewModel.mapAddresses.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     var showTrips by remember { mutableStateOf(false) }
     var showObd by remember { mutableStateOf(false) }
@@ -173,7 +180,20 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var follow by remember { mutableStateOf(true) }
+    // True after the user sets the zoom by hand: following keeps that zoom.
+    var userZoom by remember { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(viewModel.hasPermission()) }
+    // Centers the map on the user and turns following back on.
+    val centerOnMe: () -> Unit = {
+        follow = true
+        userZoom = false
+        val p = position
+        val m = map
+        if (p != null && m != null) {
+            val zoom = max((m.cameraPosition?.zoom ?: 15.0).toDouble(), 15.0)
+            m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom), 650)
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -216,6 +236,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         controller.setHazards(hazards)
     }
 
+    // Draw house numbers on the map.
+    LaunchedEffect(mapAddresses) {
+        controller.setAddresses(mapAddresses)
+    }
+
     // Fit the camera to the selected route when a route is built or picked.
     LaunchedEffect(routeState.fitKey) {
         val selected = routeState.selected ?: return@LaunchedEffect
@@ -223,6 +248,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         val points = selected.points.map { LatLng(it.lat, it.lon) }
         if (points.size < 2) return@LaunchedEffect
         follow = false
+        userZoom = false
         m.animateCamera(
             CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(points).build(), 140),
             800
@@ -231,7 +257,10 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
 
     // During navigation the camera follows the user.
     LaunchedEffect(routeState.navigating) {
-        if (routeState.navigating) follow = true
+        if (routeState.navigating) {
+            follow = true
+            userZoom = false
+        }
     }
 
     // Camera follows the user when "Слідувати" is on.
@@ -239,7 +268,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         val p = position ?: return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
         if (!follow) return@LaunchedEffect
-        val zoom = max(m.cameraPosition?.zoom ?: 16.0, 15.0)
+        val current = (m.cameraPosition?.zoom ?: 16.0).toDouble()
+        val zoom = if (userZoom) current else max(current, 15.0)
         m.animateCamera(
             CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom),
             900
@@ -274,6 +304,15 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             viewModel.setDestinationFromMap(latLng.latitude, latLng.longitude)
                             true
                         }
+                        // After each camera move load house numbers of the visible area.
+                        m.addOnCameraIdleListener {
+                            val b = m.projection?.visibleRegion?.latLngBounds ?: return@addOnCameraIdleListener
+                            viewModel.loadMapAddresses(
+                                b.latitudeSouth, b.longitudeWest,
+                                b.latitudeNorth, b.longitudeEast,
+                                (m.cameraPosition?.zoom ?: 0f).toDouble()
+                            )
+                        }
                     }
                 }
             }
@@ -287,6 +326,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 val rs = viewModel.routeState.value
                 controller.setRoutes(rs.options, rs.selectedIndex, rs.destination)
                 controller.setHazards(viewModel.hazards.value)
+                controller.setAddresses(viewModel.mapAddresses.value)
             }
         }
 
@@ -435,6 +475,54 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 }
             }
 
+            // Live suggestions from the local assistant while the user types.
+            val showSuggestions = routeState.suggestions.isNotEmpty() &&
+                routeState.searchResults.isEmpty() && !routeState.searching
+            if (showSuggestions) {
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = acrylicSurfaceColor(),
+                    border = acrylicBorder(),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 2.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        routeState.suggestions.forEachIndexed { index, place ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("search_suggestion_$index")
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        viewModel.selectPlace(place)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = place.name.substringBefore(",").trim().ifEmpty { place.name },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = place.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (routeState.searchResults.isNotEmpty()) {
                 Surface(
                     modifier = Modifier
@@ -478,6 +566,19 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         }
                     }
                 }
+            }
+
+            if (routeState.aiNote.isNotBlank() &&
+                (routeState.searchResults.isNotEmpty() || showSuggestions)
+            ) {
+                Text(
+                    text = routeState.aiNote,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 4.dp, start = 8.dp)
+                        .testTag("ai_note")
+                )
             }
 
             if (routeState.error.isNotBlank()) {
@@ -647,6 +748,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         },
                         onCenter = {
                             follow = true
+                            userZoom = false
                             val p = position ?: return@Dashboard
                             map?.animateCamera(
                                 CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), 16.5),
@@ -657,6 +759,27 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 }
             }
         }
+
+        // Windows 11 style map controls: zoom in, zoom out, my location.
+        MapControls(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 10.dp)
+                .zIndex(1f),
+            follow = follow,
+            hasPosition = position != null,
+            onZoomIn = {
+                val m = map ?: return@MapControls
+                userZoom = true
+                m.animateCamera(CameraUpdateFactory.zoomIn(), 220)
+            },
+            onZoomOut = {
+                val m = map ?: return@MapControls
+                userZoom = true
+                m.animateCamera(CameraUpdateFactory.zoomOut(), 220)
+            },
+            onLocate = centerOnMe
+        )
 
         if (showObd) {
             ObdDialog(
@@ -2059,4 +2182,114 @@ private fun statusTitle(state: NavState): String = when (state.signal) {
     SignalStatus.GOOD -> "GPS: добрий сигнал · ±${state.accuracyM.toInt()} м"
     SignalStatus.WEAK -> "GPS: слабкий сигнал · ±${state.accuracyM.toInt()} м"
     SignalStatus.REJECTED -> "Сигнал відхилено"
+}
+
+/**
+ * Windows 11 style map controls: an acrylic card with rounded corners,
+ * a thin light edge and three buttons: my location, zoom in, zoom out.
+ */
+@Composable
+private fun MapControls(
+    modifier: Modifier = Modifier,
+    follow: Boolean,
+    hasPosition: Boolean,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onLocate: () -> Unit
+) {
+    Surface(
+        modifier = modifier.width(48.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = acrylicSurfaceColor(),
+        border = acrylicBorder(),
+        tonalElevation = 0.dp,
+        shadowElevation = 6.dp
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            FluentMapButton(
+                icon = R.drawable.ic_my_location,
+                label = if (follow) "Слідувати за мною: увімкнено" else "До мого місця",
+                tag = "my_location_btn",
+                enabled = hasPosition,
+                active = follow,
+                onClick = onLocate
+            )
+            FluentDivider()
+            FluentMapButton(
+                icon = R.drawable.ic_zoom_in,
+                label = "Збільшити масштаб",
+                tag = "zoom_in_btn",
+                onClick = onZoomIn
+            )
+            FluentDivider()
+            FluentMapButton(
+                icon = R.drawable.ic_zoom_out,
+                label = "Зменшити масштаб",
+                tag = "zoom_out_btn",
+                onClick = onZoomOut
+            )
+        }
+    }
+}
+
+/** Hairline between buttons, like the separators in Windows 11 flyouts. */
+@Composable
+private fun FluentDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f))
+    )
+}
+
+/** One Windows 11 style icon button: soft press highlight and a small press scale. */
+@Composable
+private fun FluentMapButton(
+    icon: Int,
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    active: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "fluentPress")
+    val tint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .testTag(tag)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .background(if (pressed) tint.copy(alpha = 0.10f) else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }

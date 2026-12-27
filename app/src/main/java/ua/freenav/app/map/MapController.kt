@@ -34,6 +34,14 @@ import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
 import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textFont
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textMaxWidth
+import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -47,6 +55,7 @@ import ua.freenav.app.location.GeoPoint
 import ua.freenav.app.location.PositionFilter
 import ua.freenav.app.navigation.Hazard
 import ua.freenav.app.navigation.HazardType
+import ua.freenav.app.offline.AddressIndex
 import ua.freenav.app.route.RouteOption
 
 /**
@@ -64,6 +73,7 @@ class MapController(private val context: Context) {
     private var routeSource: GeoJsonSource? = null
     private var destSource: GeoJsonSource? = null
     private var hazardSource: GeoJsonSource? = null
+    private var addressSource: GeoJsonSource? = null
 
     private var positionAnimator: ValueAnimator? = null
     private var bearingAnimator: ValueAnimator? = null
@@ -119,6 +129,7 @@ class MapController(private val context: Context) {
         routeSource = GeoJsonSource(SOURCE_ROUTE, empty).also { style.addSource(it) }
         destSource = GeoJsonSource(SOURCE_DEST, empty).also { style.addSource(it) }
         hazardSource = GeoJsonSource(SOURCE_HAZARDS, empty).also { style.addSource(it) }
+        addressSource = GeoJsonSource(SOURCE_ADDRESSES, empty).also { style.addSource(it) }
         // Traffic lights: amber dots, shown only when zoomed in (radius 0 at low zoom).
         style.addLayer(
             CircleLayer(LAYER_LIGHT, SOURCE_HAZARDS).withProperties(
@@ -158,6 +169,27 @@ class MapController(private val context: Context) {
                 circleStrokeColor(Color.WHITE),
                 circleStrokeWidth(2f)
             ).withFilter(Expression.eq(Expression.get("kind"), Expression.literal(1)))
+        )
+        // House numbers from addresses.fnuah, shown only on close zooms.
+        style.addLayer(
+            SymbolLayer(LAYER_ADDRESS, SOURCE_ADDRESSES).withProperties(
+                textField(Expression.get("h")),
+                textFont(arrayOf("Noto Sans Regular")),
+                textSize(
+                    Expression.interpolate(
+                        Expression.linear(),
+                        Expression.zoom(),
+                        Expression.stop(16, 9f),
+                        Expression.stop(18, 11f),
+                        Expression.stop(19.5, 13f)
+                    )
+                ),
+                textColor(0xFF33383B.toInt()),
+                textHaloColor(Color.WHITE),
+                textHaloWidth(1.5f),
+                textMaxWidth(6f),
+                textAllowOverlap(true)
+            )
         )
         style.addLayer(
             LineLayer(LAYER_ROUTE_ALT, SOURCE_ROUTE_ALT).withProperties(
@@ -312,6 +344,21 @@ class MapController(private val context: Context) {
         hazardSource?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
+    /** Shows house numbers of the visible area (empty list hides them). */
+    fun setAddresses(addresses: List<AddressIndex.MapAddress>) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { setAddresses(addresses) }
+            return
+        }
+        if (!styleReady) return
+        val features = addresses.map { a ->
+            Feature.fromGeometry(Point.fromLngLat(a.lon, a.lat)).apply {
+                addStringProperty("h", a.house)
+            }
+        }
+        addressSource?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
     private fun toLine(option: RouteOption): LineString =
         LineString.fromLngLats(option.points.map { Point.fromLngLat(it.lon, it.lat) })
 
@@ -387,6 +434,7 @@ class MapController(private val context: Context) {
         private const val SOURCE_ROUTE = "freenav-route"
         private const val SOURCE_DEST = "freenav-destination"
         private const val SOURCE_HAZARDS = "freenav-hazards"
+        private const val SOURCE_ADDRESSES = "freenav-addresses"
         private const val LAYER_ARROW = "freenav-arrow"
         private const val LAYER_ACCURACY = "freenav-accuracy-circle"
         private const val LAYER_ROUTE_ALT = "freenav-routes-alt-line"
@@ -394,6 +442,7 @@ class MapController(private val context: Context) {
         private const val LAYER_DEST = "freenav-destination-point"
         private const val LAYER_LIGHT = "freenav-hazard-light"
         private const val LAYER_CAMERA = "freenav-hazard-camera"
+        private const val LAYER_ADDRESS = "freenav-address-labels"
         private const val ARROW_IMAGE = "freenav-arrow-image"
         private const val POSITION_ANIM_MS = 900L
         private const val BEARING_ANIM_MS = 200L

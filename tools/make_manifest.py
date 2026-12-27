@@ -5,7 +5,8 @@ Put the data files and, optionally, the app APK into one folder and run:
     python3 tools/make_manifest.py data-pack
 
 The folder then contains everything to upload to a static file host:
-    manifest.json, ukraine.pmtiles, roads.fnuag, places.fnuai, pois.fnuap, FreeNavUa.apk
+    manifest.json, ukraine.pmtiles, roads.fnuag, places.fnuai, pois.fnuap,
+    addresses.fnuah, FreeNavUa.apk
 
 manifest.json describes the files and the optional app update. The app checks
 `versionCode` in the app section against its own version and offers an update
@@ -42,9 +43,15 @@ FILES = [
         "description": "Магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
         "file": "pois.fnuap",
     },
+    {
+        "id": "addresses",
+        "name": "Адреси будинків",
+        "description": "Точні адреси будинків з усіх областей України та номери будинків на карті.",
+        "file": "addresses.fnuah",
+    },
 ]
 APK = "FreeNavUa.apk"
-VERSION = 5
+VERSION = 6
 
 
 def sha256(path):

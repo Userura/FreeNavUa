@@ -19,6 +19,10 @@ data class PlaceResult(
 data class RouteUiState(
     val query: String = "",
     val searchResults: List<PlaceResult> = emptyList(),
+    /** Live suggestions shown while the user types. */
+    val suggestions: List<PlaceResult> = emptyList(),
+    /** Short explanation from the local assistant (intent, typo fix). */
+    val aiNote: String = "",
     val searching: Boolean = false,
     val destination: GeoPoint? = null,
     val destinationName: String = "",

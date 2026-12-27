@@ -13,6 +13,7 @@ object OfflineData {
     const val GRAPH_FILE = "roads.fnuag"
     const val SEARCH_FILE = "places.fnuai"
     const val POIS_FILE = "pois.fnuap"
+    const val ADDRESSES_FILE = "addresses.fnuah"
     private const val ASSET_MAP_SOURCE = "pmtiles://asset://offline/$MAP_FILE"
     private const val ASSET_SPRITE = "asset://offline/sprites/light"
     private const val ASSET_GLYPHS = "asset://offline/fonts/{fontstack}/{range}.pbf"
@@ -30,6 +31,8 @@ object OfflineData {
 
     fun hasPois(context: Context): Boolean = file(context, POIS_FILE).let { it.isFile && it.length() > 0 }
 
+    fun hasAddresses(context: Context): Boolean = file(context, ADDRESSES_FILE).let { it.isFile && it.length() > 0 }
+
     fun loadGraph(context: Context): OfflineGraph = OfflineGraph.load(file(context, GRAPH_FILE))
 
     fun loadSearch(context: Context): OfflineSearch {
@@ -38,7 +41,12 @@ object OfflineData {
         } else {
             emptyList()
         }
-        return file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it, pois) }
+        val addresses = if (hasAddresses(context)) {
+            file(context, ADDRESSES_FILE).inputStream().use { AddressIndex.load(it) }
+        } else {
+            null
+        }
+        return file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it, pois, addresses) }
     }
 
     /**

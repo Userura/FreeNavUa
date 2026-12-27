@@ -33,6 +33,7 @@ import ua.freenav.app.navigation.VoicePrompter
 import ua.freenav.app.obd.ObdClient
 import ua.freenav.app.obd.ObdDevice
 import ua.freenav.app.obd.ObdState
+import ua.freenav.app.offline.AddressIndex
 import ua.freenav.app.offline.OfflineData
 import ua.freenav.app.offline.OfflineGraph
 import ua.freenav.app.offline.OfflineHazards
@@ -87,6 +88,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     @Volatile
     private var searchEngine: OfflineSearch? = null
+    private var suggestJob: Job? = null
+    private var addressJob: Job? = null
+
+    /** House numbers of the visible map area (labels on the map at high zoom). */
+    private val _mapAddresses = MutableStateFlow<List<AddressIndex.MapAddress>>(emptyList())
+    val mapAddresses: StateFlow<List<AddressIndex.MapAddress>> = _mapAddresses.asStateFlow()
     @Volatile
     private var router: OfflineRouter? = null
 
@@ -188,6 +195,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         CarNavBridge.onStopNavigation = null
         CarNavBridge.onToggleVoice = null
         alertJob?.cancel()
+        suggestJob?.cancel()
+        addressJob?.cancel()
         offline.close()
         super.onCleared()
     }
@@ -212,10 +221,73 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun installAppUpdate() = offline.installApp()
 
-    // ---- Address search ----
+    // ---- Address search (with the local assistant) ----
 
     fun setQuery(value: String) {
-        _routeState.value = _routeState.value.copy(query = value)
+        val prev = _routeState.value
+        if (value == prev.query) return
+        // Typing a new query clears the old list and starts live suggestions.
+        _routeState.value = prev.copy(
+            query = value,
+            searchResults = emptyList(),
+            suggestions = emptyList(),
+            aiNote = "",
+            error = ""
+        )
+        scheduleSuggestions(value)
+    }
+
+    private fun scheduleSuggestions(value: String) {
+        suggestJob?.cancel()
+        val q = value.trim()
+        if (q.length < 2 || !OfflineData.hasSearch(app)) return
+        suggestJob = viewModelScope.launch {
+            delay(220)
+            try {
+                val outcome = withContext(Dispatchers.IO) {
+                    ensureSearchEngine().suggest(q, 7, _position.value)
+                }
+                val cur = _routeState.value
+                if (cur.query.trim() == q && !cur.searching && cur.searchResults.isEmpty()) {
+                    _routeState.value = cur.copy(suggestions = outcome.results, aiNote = outcome.note)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Suggestions are optional; the main search shows data errors.
+            }
+        }
+    }
+
+    /** Loads the search engine once (places, places of interest and house addresses). */
+    private suspend fun ensureSearchEngine(): OfflineSearch {
+        searchEngine?.let { return it }
+        return withContext(Dispatchers.IO) {
+            synchronized(this@NavViewModel) {
+                searchEngine ?: OfflineData.loadSearch(app).also { searchEngine = it }
+            }
+        }
+    }
+
+    /** Shows or hides house numbers on the map for the visible area. */
+    fun loadMapAddresses(south: Double, west: Double, north: Double, east: Double, zoom: Double) {
+        if (zoom < MAP_ADDRESS_MIN_ZOOM) {
+            addressJob?.cancel()
+            if (_mapAddresses.value.isNotEmpty()) _mapAddresses.value = emptyList()
+            return
+        }
+        if (!OfflineData.hasAddresses(app) || !OfflineData.hasSearch(app)) return
+        addressJob?.cancel()
+        addressJob = viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                try {
+                    ensureSearchEngine().addressesInBounds(south, west, north, east, 300)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            _mapAddresses.value = list
+        }
     }
 
     /** Shows a search problem, for example a voice input error. */
@@ -224,6 +296,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun search() {
+        suggestJob?.cancel()
         val query = _routeState.value.query.trim()
         if (query.length < 2) {
             _routeState.value = _routeState.value.copy(error = "Введіть назву адреси (мінімум 2 літери)")
@@ -233,23 +306,26 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             _routeState.value = _routeState.value.copy(
                 searching = false,
                 searchResults = emptyList(),
+                suggestions = emptyList(),
                 error = "Офлайн-пошук недоступний: спочатку завантажте карти на екрані «Карти»"
             )
             return
         }
-        _routeState.value = _routeState.value.copy(searching = true, error = "", searchResults = emptyList())
+        _routeState.value = _routeState.value.copy(
+            searching = true, error = "", searchResults = emptyList(), suggestions = emptyList()
+        )
         viewModelScope.launch {
             try {
-                val results = withContext(Dispatchers.IO) {
-                    val engine = searchEngine ?: synchronized(this@NavViewModel) {
-                        searchEngine ?: OfflineData.loadSearch(app).also { searchEngine = it }
-                    }
-                    engine.search(query)
+                val outcome = withContext(Dispatchers.IO) {
+                    ensureSearchEngine().searchSmart(query, 6, _position.value)
                 }
                 _routeState.value = _routeState.value.copy(
                     searching = false,
-                    searchResults = results,
-                    error = if (results.isEmpty()) "Адресу не знайдено" else ""
+                    searchResults = outcome.results,
+                    aiNote = outcome.note,
+                    error = if (outcome.results.isEmpty()) {
+                        "Адресу не знайдено. Перевірте написання або додайте місто"
+                    } else ""
                 )
             } catch (e: Exception) {
                 _routeState.value = _routeState.value.copy(
@@ -261,11 +337,14 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectPlace(place: PlaceResult) {
+        suggestJob?.cancel()
         val shortName = place.name.substringBefore(",").trim().ifEmpty { place.name }
         _routeState.value = _routeState.value.copy(
             destination = GeoPoint(place.lat, place.lon),
             destinationName = shortName,
             searchResults = emptyList(),
+            suggestions = emptyList(),
+            aiNote = "",
             query = shortName,
             error = ""
         )
@@ -273,10 +352,13 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDestinationFromMap(lat: Double, lon: Double) {
+        suggestJob?.cancel()
         _routeState.value = _routeState.value.copy(
             destination = GeoPoint(lat, lon),
             destinationName = "Точка на карті",
             searchResults = emptyList(),
+            suggestions = emptyList(),
+            aiNote = "",
             error = ""
         )
         requestRoutes()
@@ -421,6 +503,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             loading = false,
             error = "",
             searchResults = emptyList(),
+            suggestions = emptyList(),
+            aiNote = "",
             navigating = false,
             guidance = GuidanceState()
         )
@@ -644,5 +728,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val NEARBY_HAZARD_M = 6000.0
         private const val MAX_HAZARDS = 400
         private const val ALERT_POLL_MS = 60_000L
+        private const val MAP_ADDRESS_MIN_ZOOM = 16.0
     }
 }
