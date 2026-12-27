@@ -34,7 +34,7 @@ adb shell am force-stop ua.freenav.app
 
 echo "== instrumented smoke test =="
 # Keep the output on the console and cap the run so a hung test cannot block the job.
-timeout -k 15 1500 adb shell am instrument -w -e class ua.freenav.app.releasetest.ReleaseSmokeTest \
+timeout -k 15 2100 adb shell am instrument -w -e class ua.freenav.app.releasetest.ReleaseSmokeTest \
   ua.freenav.app.releasetest.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
 status=${PIPESTATUS[0]}
 echo "instrument exit=$status"

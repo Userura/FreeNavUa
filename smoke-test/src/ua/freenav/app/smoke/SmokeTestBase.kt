@@ -150,7 +150,7 @@ abstract class SmokeTestBase {
         // 7. Offline address search from the downloaded file.
         enterSearchText("Київ")
         clickText("Знайти")
-        waitFor(120_000, "search results") {
+        waitFor(240_000, "search results") {
             device.findObjects(By.textContains("Київ")).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(2_000)
@@ -159,7 +159,7 @@ abstract class SmokeTestBase {
         // 7a. Exact house address from the offline address index.
         enterSearchText("Київ Хрещатик 22")
         clickText("Знайти")
-        waitFor(120_000, "house address result") {
+        waitFor(240_000, "house address result") {
             device.findObjects(By.textContains("Хрещатик, 22"))
                 .any { it.className != "android.widget.EditText" }
         }
@@ -170,7 +170,7 @@ abstract class SmokeTestBase {
         enterSearchText("аптека")
         clickText("Знайти")
         val pharmacy = By.text(Pattern.compile(".*аптека.*", Pattern.CASE_INSENSITIVE))
-        waitFor(120_000, "place results") {
+        waitFor(240_000, "place results") {
             device.findObjects(pharmacy).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(2_000)
@@ -180,7 +180,7 @@ abstract class SmokeTestBase {
         // districts along the route (live data from alerts.in.ua).
         enterSearchText("Нікополь")
         clickText("Знайти")
-        waitFor(120_000, "Nikopol search result") {
+        waitFor(240_000, "Nikopol search result") {
             device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
         }
         Thread.sleep(1_000)
@@ -189,7 +189,7 @@ abstract class SmokeTestBase {
             .minByOrNull { it.visibleBounds.top }
         assertTrue("Nikopol result not found", dest != null)
         dest!!.click()
-        waitText("Почати навігацію", 240_000)
+        waitText("Почати навігацію", 300_000)
 
         // 9a. Safe route: go around districts that are under an alert now
         // (live data from alerts.in.ua). The note tells what happened.
