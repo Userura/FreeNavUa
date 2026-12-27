@@ -169,7 +169,7 @@ abstract class SmokeTestBase {
         // 8. Offline place search: the word "аптека" finds pharmacies by category.
         enterSearchText("аптека")
         clickText("Знайти")
-        val pharmacy = By.text(Pattern.compile("аптека", Pattern.CASE_INSENSITIVE))
+        val pharmacy = By.text(Pattern.compile(".*аптека.*", Pattern.CASE_INSENSITIVE))
         waitFor(120_000, "place results") {
             device.findObjects(pharmacy).any { it.className != "android.widget.EditText" }
         }
