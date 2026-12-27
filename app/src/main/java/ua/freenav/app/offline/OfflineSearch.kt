@@ -31,6 +31,11 @@ class OfflineSearch(
     data class Street(val name: String, val lat: Double, val lon: Double)
     data class Poi(val name: String, val lat: Double, val lon: Double, val category: Int)
 
+    // Normalized names are computed once: a search scans every place, street and POI.
+    private val placeNorms: List<String> = places.map { normalize(it.name) }
+    private val streetNorms: List<String> = streets.map { normalize(it.name) }
+    private val poiNorms: List<String> = pois.map { normalize(it.name) }
+
     /** Search results plus a short note from the local assistant. */
     data class Outcome(val results: List<PlaceResult>, val note: String = "")
 
@@ -74,14 +79,16 @@ class OfflineSearch(
             var placeHint: Place? = null
             var restVariants: List<String> = emptyList()
             if (restNorm.isNotEmpty()) {
-                placeHint = places.filter { p ->
-                    val n = normalize(p.name)
+                placeHint = places.indices.filter { i ->
+                    val n = placeNorms[i]
                     n == restNorm || (restNorm.length >= 3 && n.startsWith(restNorm))
-                }.minByOrNull { it.name.length }
+                }.map { places[it] }.minByOrNull { it.name.length }
                 if (placeHint == null) restVariants = variantList(rest)
             }
-            for (p in pois) {
+            for (i in pois.indices) {
+                val p = pois[i]
                 if (p.category != category) continue
+                val normName = poiNorms[i]
                 var score: Double
                 var fuzzy = ""
                 if (placeHint != null) {
@@ -89,7 +96,7 @@ class OfflineSearch(
                     if (d > 40_000.0) continue
                     score = 500.0 - d / 1000.0
                 } else if (restNorm.isNotEmpty()) {
-                    val m = matchName(normalize(p.name), restVariants)
+                    val m = matchName(normName, restVariants, true)
                     if (m.score <= 0) continue
                     score = m.score + 60.0
                     fuzzy = if (m.fuzzy.isNotEmpty()) p.name else ""
@@ -97,66 +104,77 @@ class OfflineSearch(
                     score = 500.0
                 }
                 // A place whose own name matches the request ("Аптека") goes first.
-                val nameBonus = if (categoryOnly) matchName(normalize(p.name), variants).score else 0.0
+                val nameBonus = if (categoryOnly) matchName(normName, variants, false).score else 0.0
                 hits.add(
                     Scored(
-                        score + nameBonus + 20.0 - normalize(p.name).length * 0.3,
+                        score + nameBonus + 20.0 - normName.length * 0.3,
                         p.name, p.lat, p.lon, KIND_POI, category, fuzzy
                     )
                 )
             }
         }
 
-        // 3. Settlements (skipped for a pure category request like "аптека поруч").
-        if (!categoryOnly) for (p in places) {
-            val m = matchName(normalize(p.name), variants)
-            if (m.score <= 0) continue
-            val bonus = when (p.rank) {
-                0 -> 70.0
-                1 -> 45.0
-                2 -> 20.0
-                else -> 5.0
-            }
-            hits.add(
-                Scored(
-                    m.score + bonus - normalize(p.name).length * 0.3,
-                    p.name, p.lat, p.lon, KIND_PLACE,
-                    fuzzy = if (m.fuzzy.isNotEmpty()) p.name else ""
-                )
-            )
-        }
-
-        // 4. Streets.
-        if (!categoryOnly) for (s in streets) {
-            val m = matchStreet(s.name, variants)
-            if (m.score <= 0) continue
-            hits.add(
-                Scored(
-                    m.score - 15.0 - normalize(s.name).length * 0.3,
-                    s.name, s.lat, s.lon, KIND_STREET,
-                    fuzzy = if (m.fuzzy.isNotEmpty()) s.name else ""
-                )
-            )
-        }
-
-        // 5. Places of interest by name (unless a category search already collected them).
-        if (category == null && !categoryOnly) {
-            for (p in pois) {
-                var m = matchName(normalize(p.name), variants)
-                // A category word like "аптека" or "АЗС" finds all places of that kind.
-                if (m.score <= 0) {
-                    val label = normalize(categoryName(p.category))
-                    if (label.isNotEmpty() && (label.startsWith(q) || q.startsWith(label))) m = Match(300.0, "")
-                }
+        // 3-5. Settlements, streets and places by name. The first pass has no typo
+        // tolerance: it is fast and finds almost every request. The fuzzy pass runs
+        // only when nothing matched, so a search does not scan all places twice.
+        val coreVariants = variants.map { AddressIndex.coreStreet(it) }.distinct()
+        fun collectNames(allowFuzzy: Boolean) {
+            if (categoryOnly) return
+            for (i in places.indices) {
+                val p = places[i]
+                val m = matchName(placeNorms[i], variants, allowFuzzy)
                 if (m.score <= 0) continue
+                val bonus = when (p.rank) {
+                    0 -> 70.0
+                    1 -> 45.0
+                    2 -> 20.0
+                    else -> 5.0
+                }
                 hits.add(
                     Scored(
-                        m.score + 20.0 - normalize(p.name).length * 0.3,
-                        p.name, p.lat, p.lon, KIND_POI, p.category,
-                        if (m.fuzzy.isNotEmpty()) p.name else ""
+                        m.score + bonus - placeNorms[i].length * 0.3,
+                        p.name, p.lat, p.lon, KIND_PLACE,
+                        fuzzy = if (m.fuzzy.isNotEmpty()) p.name else ""
                     )
                 )
             }
+            for (i in streets.indices) {
+                val st = streets[i]
+                val m = matchStreet(streetNorms[i], variants, coreVariants, allowFuzzy)
+                if (m.score <= 0) continue
+                hits.add(
+                    Scored(
+                        m.score - 15.0 - streetNorms[i].length * 0.3,
+                        st.name, st.lat, st.lon, KIND_STREET,
+                        fuzzy = if (m.fuzzy.isNotEmpty()) st.name else ""
+                    )
+                )
+            }
+            if (category == null) {
+                for (i in pois.indices) {
+                    val p = pois[i]
+                    var m = matchName(poiNorms[i], variants, allowFuzzy)
+                    // A category word like "аптека" or "АЗС" finds all places of that kind.
+                    if (m.score <= 0) {
+                        val label = normalize(categoryName(p.category))
+                        if (label.isNotEmpty() && (label.startsWith(q) || q.startsWith(label))) m = Match(300.0, "")
+                    }
+                    if (m.score <= 0) continue
+                    hits.add(
+                        Scored(
+                            m.score + 20.0 - poiNorms[i].length * 0.3,
+                            p.name, p.lat, p.lon, KIND_POI, p.category,
+                            if (m.fuzzy.isNotEmpty()) p.name else ""
+                        )
+                    )
+                }
+            }
+        }
+        // A strong address or category hit already answers the request.
+        if (hits.none { it.score >= 400.0 }) {
+            collectNames(false)
+            // The non-fuzzy pass returns either nothing or a strong match (score 400+).
+            if (hits.none { it.score >= 400.0 }) collectNames(true)
         }
 
         if (hits.isEmpty()) return Outcome(emptyList())
@@ -248,8 +266,15 @@ class OfflineSearch(
 
         val streetMatches = ArrayList<Pair<Int, Double>>()
         for (i in index.streetCores.indices) {
-            val m = matchName(index.streetCores[i], streetVariants)
+            val m = matchName(index.streetCores[i], streetVariants, false)
             if (m.score > 0) streetMatches.add(i to m.score)
+        }
+        // Typo tolerance only when the street name is written with a mistake.
+        if (streetMatches.isEmpty()) {
+            for (i in index.streetCores.indices) {
+                val m = matchName(index.streetCores[i], streetVariants, true)
+                if (m.score > 0) streetMatches.add(i to m.score)
+            }
         }
         streetMatches.sortByDescending { it.second }
 
@@ -386,27 +411,29 @@ class OfflineSearch(
         return LocalAi.queryVariants(n).distinct()
     }
 
-    private fun matchStreet(name: String, variants: List<String>): Match {
-        val normName = normalize(name)
-        val fullVariants = variants
-        val coreName = AddressIndex.coreStreet(normName)
-        val coreVariants = variants.map { AddressIndex.coreStreet(it) }.distinct()
-        val full = matchName(normName, fullVariants)
-        val core = matchName(coreName, coreVariants)
+    private fun matchStreet(
+        name: String,
+        variants: List<String>,
+        coreVariants: List<String>,
+        fuzzy: Boolean
+    ): Match {
+        val coreName = AddressIndex.coreStreet(name)
+        val full = matchName(name, variants, fuzzy)
+        val core = matchName(coreName, coreVariants, fuzzy)
         return if (core.score > full.score) core else full
     }
 
-    private fun matchName(name: String, variants: List<String>): Match {
+    private fun matchName(name: String, variants: List<String>, fuzzy: Boolean = true): Match {
         var best = Match(0.0, "")
         for (q in variants) {
-            val m = baseMatch(name, q)
+            val m = baseMatch(name, q, fuzzy)
             if (m.score > best.score) best = m
             if (best.score >= 1000.0) break
         }
         return best
     }
 
-    private fun baseMatch(name: String, q: String): Match {
+    private fun baseMatch(name: String, q: String, fuzzy: Boolean = true): Match {
         if (q.isEmpty()) return Match(0.0, "")
         if (name == q) return Match(1000.0, "")
         if (name.startsWith(q)) return Match(800.0, "")
@@ -417,6 +444,7 @@ class OfflineSearch(
         if (tokens.size > 1 && tokens.all { t -> words.any { it.startsWith(t) && t.length >= 2 } }) {
             return Match(400.0, "")
         }
+        if (!fuzzy) return Match(0.0, "")
         // Typo-tolerant match: one wrong letter for words of 4+ letters, two for 9+.
         var worst = 0
         for (t in tokens) {
