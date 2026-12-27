@@ -87,40 +87,20 @@ abstract class SmokeTestBase {
         waitText("Карта України", 120_000)
 
         // 3. Download the address search data (12 MB) and wait for the hash check.
-        scrollToText("Пошук адрес", down = true)
-        val placesDownload = findButtonBelow("Пошук адрес", "Завантажити")
-        assertTrue("places download button not found", placesDownload != null)
-        placesDownload!!.click()
-        waitCardDownloaded("Пошук адрес", 300_000)
+        downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
         capture("screen-places.png")
 
         // 4. Download the place-of-interest data (shops, pharmacies, fuel stations).
-        scrollToText("Заклади", down = true)
-        val poisDownload = findButtonBelow("Заклади", "Завантажити")
-        assertTrue("places of interest download button not found", poisDownload != null)
-        poisDownload!!.click()
-        waitCardDownloaded("Заклади", 120_000)
+        downloadFromCard("Заклади", down = true, timeoutMs = 120_000)
 
         // 4a. Download the exact house address index (about 28 MB).
-        scrollToText("Адреси будинків", down = true)
-        val addressesDownload = findButtonBelow("Адреси будинків", "Завантажити")
-        assertTrue("address index download button not found", addressesDownload != null)
-        addressesDownload!!.click()
-        waitCardDownloaded("Адреси будинків", 180_000)
+        downloadFromCard("Адреси будинків", down = true, timeoutMs = 180_000)
 
         // 4b. Download the road graph (305 MB) for offline routing.
-        scrollToText("Дороги для маршрутів", down = false)
-        val roadsDownload = findButtonBelow("Дороги для маршрутів", "Завантажити")
-        assertTrue("roads download button not found", roadsDownload != null)
-        roadsDownload!!.click()
-        waitCardDownloaded("Дороги для маршрутів", 600_000)
+        downloadFromCard("Дороги для маршрутів", down = false, timeoutMs = 600_000)
 
         // 5. Download the map (about 600 MB) and wait for the hash check.
-        scrollToText("Карта України", down = false)
-        val mapDownload = findButtonBelow("Карта України", "Завантажити")
-        assertTrue("map download button not found", mapDownload != null)
-        mapDownload!!.click()
-        waitCardDownloaded("Карта України", 900_000)
+        downloadFromCard("Карта України", down = false, timeoutMs = 900_000)
         capture("screen-dialog.png")
 
         // 6. Close the dialog: the "map not loaded" card must disappear.
@@ -268,6 +248,30 @@ abstract class SmokeTestBase {
 
     private fun waitText(text: String, timeoutMs: Long) {
         waitFor(timeoutMs, "text '$text'") { hasText(text) }
+    }
+
+    /**
+     * Taps "Завантажити" in the card titled [title] and waits until the download
+     * is done. A scroll fling can consume the first tap, so the tap is repeated
+     * when the download did not start.
+     */
+    private fun downloadFromCard(title: String, down: Boolean, timeoutMs: Long) {
+        scrollToText(title, down = down)
+        for (attempt in 0 until 3) {
+            val button = findButtonBelow(title, "Завантажити")
+            assertTrue("download button not found in '$title'", button != null)
+            button!!.click()
+            val started = runCatching {
+                waitFor(15_000, "download start in '$title'") {
+                    hasTextContains("Завантаження:") ||
+                        nodeBelow(title, "Завантажено · перевірено") != null ||
+                        nodeBelow(title, "Помилка") != null
+                }
+            }.isSuccess
+            if (started) break
+            scrollToText(title, down = down)
+        }
+        waitCardDownloaded(title, timeoutMs)
     }
 
     /**
