@@ -400,7 +400,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     Surface(
                         modifier = Modifier.weight(1f).height(38.dp),
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
                         border = acrylicBorder()
                     ) {
                         Row(

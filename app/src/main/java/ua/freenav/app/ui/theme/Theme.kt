@@ -123,15 +123,15 @@ private val ExpressiveTypography = Typography().let { base ->
 @Composable
 fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-/** Windows 11 style acrylic: a translucent surface that lets the map show through. */
+/** Transparent glass: panels are almost clear, so the map shows through them. */
 @Composable
 fun acrylicSurfaceColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.70f else 0.66f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.30f else 0.22f)
 
-/** Acrylic fill for dialog cards: a little denser, so text stays easy to read. */
+/** Dialog cards: still see-through, a little denser so text stays easy to read. */
 @Composable
 fun acrylicDialogColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.86f else 0.82f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.62f else 0.52f)
 
 /** Thin light edge, like the border of Windows 11 acrylic panels. */
 @Composable
