@@ -174,8 +174,8 @@ abstract class SmokeTestBase {
         // 9a. The route panel only informs about alert districts along the
         // route (live data from alerts.in.ua); the route itself stays the same.
         waitFor(240_000, "route panel alert info") {
-            hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
-                hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
+            hasTextPart("Тривоги:") || hasTextPart("Тривог на маршруті немає") ||
+                hasTextPart("Тривог в Україні") || hasTextPart("Тривоги недоступні")
         }
         Thread.sleep(1_500)
         capture("screen-route.png")
@@ -214,6 +214,15 @@ abstract class SmokeTestBase {
 
     private fun hasTextContains(text: String): Boolean =
         device.findObjects(By.textContains(text)).isNotEmpty()
+
+    /**
+     * Checks every text node of the app for [part]. Unlike By.textContains this
+     * also finds text on the 2nd and later lines of a merged clickable card.
+     */
+    private fun hasTextPart(part: String): Boolean =
+        device.findObjects(By.pkg("ua.freenav.app")).any { node ->
+            node.text?.contains(part) == true
+        }
 
     private fun waitFor(timeoutMs: Long, what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs
