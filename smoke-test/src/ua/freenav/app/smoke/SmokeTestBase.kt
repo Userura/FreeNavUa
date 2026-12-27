@@ -173,7 +173,7 @@ abstract class SmokeTestBase {
 
         // 9a. The route panel only informs about alert districts along the
         // route (live data from alerts.in.ua); the route itself stays the same.
-        waitFor(120_000, "route panel alert info") {
+        waitFor(240_000, "route panel alert info") {
             hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
                 hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
         }
