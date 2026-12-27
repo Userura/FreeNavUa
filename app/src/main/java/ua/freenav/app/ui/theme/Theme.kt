@@ -3,11 +3,14 @@ package ua.freenav.app.ui.theme
 import android.os.Build
 import android.view.View
 import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -138,14 +141,36 @@ fun acrylicDialogColor(): Color =
 fun acrylicBorder(): BorderStroke =
     BorderStroke(1.dp, if (isDarkColors()) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f))
 
-/** Blurs the content behind a dialog window on Android 12+ (frosted glass). */
+/** Border for outlined buttons: theme color, never gray. */
+@Composable
+fun glassButtonBorder(): BorderStroke =
+    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+
+/** Switch without a gray outline: the track edge and thumb use the theme color. */
+@Composable
+fun glassSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    uncheckedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+    uncheckedThumbColor = MaterialTheme.colorScheme.primary,
+    uncheckedTrackColor = Color.Transparent,
+    checkedBorderColor = Color.Transparent
+)
+
+/** Blurs the content behind a dialog window on Android 12+ (frosted glass).
+ * The gray dim layer is removed: the glass panel itself separates the window. */
 @Composable
 fun BlurBehind(radiusPx: Int = 54) {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = findDialogWindow(view)
-        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { window.setBackgroundBlurRadius(radiusPx) }
+        if (window != null) {
+            runCatching {
+                window.setDimAmount(0f)
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.attributes = window.attributes.apply { dimAmount = 0f }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { window.setBackgroundBlurRadius(radiusPx) }
+            }
         }
         onDispose { }
     }

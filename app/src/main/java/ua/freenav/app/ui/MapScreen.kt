@@ -47,6 +47,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -111,6 +112,8 @@ import ua.freenav.app.ui.theme.ThemeMode
 import ua.freenav.app.ui.theme.acrylicBorder
 import ua.freenav.app.ui.theme.acrylicDialogColor
 import ua.freenav.app.ui.theme.acrylicSurfaceColor
+import ua.freenav.app.ui.theme.glassButtonBorder
+import ua.freenav.app.ui.theme.glassSwitchColors
 import ua.freenav.app.ui.theme.isDarkColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -964,7 +967,11 @@ private fun SettingsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+                    Switch(
+                        checked = tripLogEnabled,
+                        onCheckedChange = onToggleTripLog,
+                        colors = glassSwitchColors()
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -1175,7 +1182,8 @@ private fun RoutePanel(
             }
             Switch(
                 checked = routeState.truckMode,
-                onCheckedChange = onToggleTruck
+                onCheckedChange = onToggleTruck,
+                colors = glassSwitchColors()
             )
         }
 
@@ -1191,7 +1199,7 @@ private fun RoutePanel(
                 color = if (selected) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                 }
             ) {
                 Row(
@@ -1388,6 +1396,7 @@ private fun NavigationPanel(
             OutlinedButton(
                 onClick = onStop,
                 shape = CircleShape,
+                border = glassButtonBorder(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.weight(1f).height(34.dp)
             ) {
@@ -1499,6 +1508,7 @@ private fun PositionShiftRow(
         OutlinedButton(
             onClick = { onShift(-100.0) },
             shape = CircleShape,
+            border = glassButtonBorder(),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier.weight(1f).height(32.dp)
         ) {
@@ -1626,6 +1636,7 @@ private fun Dashboard(
             OutlinedButton(
                 onClick = onCenter,
                 shape = CircleShape,
+                border = glassButtonBorder(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.weight(1f).height(34.dp)
             ) {
@@ -1657,6 +1668,7 @@ private fun Dashboard(
             OutlinedButton(
                 onClick = { extrasOpen = !extrasOpen },
                 shape = CircleShape,
+                border = glassButtonBorder(),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier
                     .width(36.dp)
@@ -1852,7 +1864,14 @@ private fun MapsDialog(
                         onValueChange = { serverText = it },
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                         label = { Text("Адреса сервера даних") },
-                        singleLine = true
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            focusedLabelColor = MaterialTheme.colorScheme.primary,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.primary,
+                            cursorColor = MaterialTheme.colorScheme.primary
+                        )
                     )
                     Row {
                         TextButton(onClick = {
@@ -2130,7 +2149,11 @@ private fun TripsDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+                    Switch(
+                        checked = tripLogEnabled,
+                        onCheckedChange = onToggleTripLog,
+                        colors = glassSwitchColors()
+                    )
                 }
                 Text(
                     text = "Дані зберігаються лише в пам'яті телефона. Мережа не використовується.",
