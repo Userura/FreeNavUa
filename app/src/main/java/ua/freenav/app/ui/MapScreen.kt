@@ -112,6 +112,7 @@ import ua.freenav.app.ui.theme.ThemeMode
 import ua.freenav.app.ui.theme.acrylicBorder
 import ua.freenav.app.ui.theme.acrylicDialogColor
 import ua.freenav.app.ui.theme.acrylicSurfaceColor
+import ua.freenav.app.ui.theme.isDarkColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -2240,8 +2241,8 @@ private fun statusTitle(state: NavState): String = when (state.signal) {
 }
 
 /**
- * Windows 11 style map controls: an acrylic card with rounded corners,
- * a thin light edge and three buttons: my location, zoom in, zoom out.
+ * Map controls: three transparent buttons with clear colours on the map:
+ * blue — my location, green — zoom in, orange — zoom out.
  */
 @Composable
 private fun MapControls(
@@ -2252,58 +2253,47 @@ private fun MapControls(
     onZoomOut: () -> Unit,
     onLocate: () -> Unit
 ) {
-    Surface(
-        modifier = modifier.width(48.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = acrylicSurfaceColor(),
-        border = acrylicBorder(),
-        tonalElevation = 0.dp,
-        shadowElevation = 6.dp
+    val dark = isDarkColors()
+    val locateColor = if (dark) Color(0xFF64B5F6) else Color(0xFF1565C0)
+    val zoomInColor = if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
+    val zoomOutColor = if (dark) Color(0xFFFFB74D) else Color(0xFFD84315)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            FluentMapButton(
-                icon = R.drawable.ic_my_location,
-                label = if (follow) "Слідувати за мною: увімкнено" else "До мого місця",
-                tag = "my_location_btn",
-                enabled = hasPosition,
-                active = follow,
-                onClick = onLocate
-            )
-            FluentDivider()
-            FluentMapButton(
-                icon = R.drawable.ic_zoom_in,
-                label = "Збільшити масштаб",
-                tag = "zoom_in_btn",
-                onClick = onZoomIn
-            )
-            FluentDivider()
-            FluentMapButton(
-                icon = R.drawable.ic_zoom_out,
-                label = "Зменшити масштаб",
-                tag = "zoom_out_btn",
-                onClick = onZoomOut
-            )
-        }
+        FluentMapButton(
+            icon = R.drawable.ic_my_location,
+            label = if (follow) "Слідувати за мною: увімкнено" else "До мого місця",
+            tag = "my_location_btn",
+            color = locateColor,
+            enabled = hasPosition,
+            active = follow,
+            onClick = onLocate
+        )
+        FluentMapButton(
+            icon = R.drawable.ic_zoom_in,
+            label = "Збільшити масштаб",
+            tag = "zoom_in_btn",
+            color = zoomInColor,
+            onClick = onZoomIn
+        )
+        FluentMapButton(
+            icon = R.drawable.ic_zoom_out,
+            label = "Зменшити масштаб",
+            tag = "zoom_out_btn",
+            color = zoomOutColor,
+            onClick = onZoomOut
+        )
     }
 }
 
-/** Hairline between buttons, like the separators in Windows 11 flyouts. */
-@Composable
-private fun FluentDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f))
-    )
-}
-
-/** One Windows 11 style icon button: soft press highlight and a small press scale. */
+/** One transparent map button: coloured icon, soft press highlight and a small press scale. */
 @Composable
 private fun FluentMapButton(
     icon: Int,
     label: String,
     tag: String,
+    color: Color,
     onClick: () -> Unit,
     enabled: Boolean = true,
     active: Boolean = false
@@ -2311,10 +2301,11 @@ private fun FluentMapButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "fluentPress")
-    val tint = when {
-        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-        active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
+    val tint = if (enabled) color else color.copy(alpha = 0.35f)
+    val halo = when {
+        pressed -> tint.copy(alpha = 0.20f)
+        active -> tint.copy(alpha = 0.16f)
+        else -> Color.Transparent
     }
     Box(
         modifier = Modifier
@@ -2331,19 +2322,19 @@ private fun FluentMapButton(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(36.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .background(if (pressed) tint.copy(alpha = 0.10f) else Color.Transparent, CircleShape),
+                .background(halo, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
     }
