@@ -182,8 +182,9 @@ object AlertMatcher {
         return false
     }
 
-    fun match(raions: List<RaionInfo>, alerts: List<SitrepAlert>): List<RouteAlertItem> {
-        val out = ArrayList<RouteAlertItem>()
+    /** Districts with an alert now, with the most severe level of each. */
+    fun alertedRaions(raions: List<RaionInfo>, alerts: List<SitrepAlert>): List<Pair<RaionInfo, AlertLevel>> {
+        val out = ArrayList<Pair<RaionInfo, AlertLevel>>()
         for (r in raions) {
             val oblast = normalizeRegion(r.oblast)
             var worst: AlertLevel? = null
@@ -195,14 +196,18 @@ object AlertMatcher {
                 }
                 if (worst == null || a.level.ordinal > worst.ordinal) worst = a.level
             }
-            if (worst != null) {
-                out.add(RouteAlertItem(r.name.removeSuffix(" район"), r.oblast, worst))
-            }
+            if (worst != null) out.add(r to worst)
         }
-        return out.sortedWith(
-            compareByDescending<RouteAlertItem> { it.level.ordinal }
-                .thenBy { it.oblast }
-                .thenBy { it.raion }
-        )
+        return out
+    }
+
+    fun match(raions: List<RaionInfo>, alerts: List<SitrepAlert>): List<RouteAlertItem> {
+        return alertedRaions(raions, alerts)
+            .map { RouteAlertItem(it.first.name.removeSuffix(" район"), it.first.oblast, it.second) }
+            .sortedWith(
+                compareByDescending<RouteAlertItem> { it.level.ordinal }
+                    .thenBy { it.oblast }
+                    .thenBy { it.raion }
+            )
     }
 }

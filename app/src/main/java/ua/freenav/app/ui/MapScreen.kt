@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -92,6 +93,7 @@ import org.maplibre.android.maps.Style
 import ua.freenav.app.BuildConfig
 import ua.freenav.app.R
 import ua.freenav.app.alerts.AlertLevel
+import ua.freenav.app.alerts.RouteAlertItem
 import ua.freenav.app.alerts.RouteAlertState
 import ua.freenav.app.location.NavState
 import ua.freenav.app.location.SignalStatus
@@ -718,7 +720,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         onSelect = viewModel::selectRoute,
                         onCancel = viewModel::clearRoute,
                         onStart = viewModel::startNavigation,
-                        onToggleTruck = viewModel::setTruckMode
+                        onToggleTruck = viewModel::setTruckMode,
+                        onToggleSafe = viewModel::setSafeMode
                     )
                 } else {
                     Dashboard(
@@ -1127,7 +1130,8 @@ private fun RoutePanel(
     onSelect: (Int) -> Unit,
     onCancel: () -> Unit,
     onStart: () -> Unit,
-    onToggleTruck: (Boolean) -> Unit
+    onToggleTruck: (Boolean) -> Unit,
+    onToggleSafe: (Boolean) -> Unit
 ) {
     if (routeState.loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1177,6 +1181,39 @@ private fun RoutePanel(
             )
         }
 
+        Row(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .fillMaxWidth()
+                .toggleable(
+                    value = routeState.safeMode,
+                    role = Role.Switch,
+                    onValueChange = onToggleSafe
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Безпечний маршрут", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Оминати райони, де зараз тривога (потрібен інтернет)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = routeState.safeMode,
+                onCheckedChange = null
+            )
+        }
+        if (routeState.safeNote.isNotBlank()) {
+            Text(
+                text = routeState.safeNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
         routeState.options.forEachIndexed { index, option ->
             val selected = index == routeState.selectedIndex
             Surface(
@@ -1213,6 +1250,15 @@ private fun RoutePanel(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (routeState.safeMode && routeState.safeAlerts) {
+                            val hasAlerts = option.alertRaions.isNotEmpty()
+                            Text(
+                                text = routeAlertSummary(option.alertRaions),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (hasAlerts) Color(0xFFB3261E) else Color(0xFF2E7D32)
+                            )
+                        }
                     }
                     Text(
                         text = if (selected) "✓" else "Обрати",
@@ -1373,6 +1419,15 @@ private fun NavigationPanel(
             }
         }
     }
+}
+
+/** Short alert line for a route option (safe route mode). */
+private fun routeAlertSummary(items: List<RouteAlertItem>): String {
+    if (items.isEmpty()) return "Тривог на маршруті немає"
+    val names = items.take(2).joinToString(", ") { it.raion }
+    val more = if (items.size > 2) " та ще ${items.size - 2}" else ""
+    val level = if (items.any { it.level == AlertLevel.MISSILE }) "ракетна небезпека" else "повітряна тривога"
+    return "Тривоги: $names$more · $level"
 }
 
 /** Air raid or missile danger in the districts along the route (alerts.in.ua). */

@@ -19,6 +19,8 @@ import ua.freenav.app.alerts.AlertApi
 import ua.freenav.app.alerts.AlertMatcher
 import ua.freenav.app.alerts.DistrictIndex
 import ua.freenav.app.alerts.RouteAlertState
+import ua.freenav.app.alerts.SafeRoute
+import ua.freenav.app.alerts.SitrepAlert
 import ua.freenav.app.alerts.SitrepParser
 import ua.freenav.app.car.CarNavBridge
 import ua.freenav.app.car.CarNavState
@@ -42,6 +44,7 @@ import ua.freenav.app.offline.OfflineRouter
 import ua.freenav.app.offline.OfflineUiState
 import ua.freenav.app.offline.OfflineSearch
 import ua.freenav.app.route.PlaceResult
+import ua.freenav.app.route.RouteOption
 import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripLog
 import ua.freenav.app.trip.TripRecord
@@ -80,6 +83,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private var alertJob: Job? = null
     @Volatile
     private var districtIndex: DistrictIndex? = null
+    @Volatile
+    private var cachedAlerts: List<SitrepAlert>? = null
+    @Volatile
+    private var cachedAlertsAtMs = 0L
 
     /** Position shown on the map and used for guidance (GPS plus manual shift). */
     private val _position = MutableStateFlow<GeoPoint?>(null)
@@ -384,11 +391,14 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val truck = _routeState.value.truckMode
+        val safe = _routeState.value.safeMode
         _routeState.value = _routeState.value.copy(
             loading = true,
             error = "",
             options = emptyList(),
-            selectedIndex = 0
+            selectedIndex = 0,
+            safeNote = "",
+            safeAlerts = false
         )
         viewModelScope.launch {
             try {
@@ -397,10 +407,78 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                         router ?: OfflineRouter(OfflineData.loadGraph(app)).also { router = it }
                     }
                 }
-                val options = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                var alerts: List<SitrepAlert>? = null
+                var district: DistrictIndex? = null
+                var safeNote = ""
+                var raw: List<RouteOption> = emptyList()
+                if (safe) {
+                    alerts = loadSitrep()
+                    when {
+                        alerts == null -> {
+                            safeNote = SAFE_UNAVAILABLE
+                            raw = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                        }
+                        alerts.isEmpty() -> {
+                            safeNote = SAFE_NO_ALERTS
+                            raw = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                        }
+                        else -> {
+                            val index = ensureDistrictIndex()
+                            district = index
+                            val sitrep = alerts
+                            // First the normal route. A detour is needed only when the
+                            // route crosses an alert district other than the start and
+                            // destination districts.
+                            val normal = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                            val skipped = listOfNotNull(
+                                index.find(from.lat, from.lon),
+                                index.find(dest.lat, dest.lon)
+                            )
+                            val crossAlert = withContext(Dispatchers.Default) {
+                                val alerted = AlertMatcher.alertedRaions(index.raions, sitrep).map { it.first }
+                                normal.flatMap { index.alongRoute(it.points) }
+                                    .any { raion -> alerted.any { it === raion } && skipped.none { it === raion } }
+                            }
+                            if (!crossAlert) {
+                                safeNote = SAFE_NOT_ON_ROUTE
+                                raw = normal
+                            } else {
+                                val corridor = normal.flatMap { it.points }
+                                val penalty = withContext(Dispatchers.Default) {
+                                    SafeRoute.penalties(r.graph, index, sitrep, from, dest, corridor)
+                                }
+                                val safeRoutes = if (penalty == null) emptyList()
+                                else withContext(Dispatchers.Default) { r.routes(from, dest, truck, penalty) }
+                                if (safeRoutes.isEmpty()) {
+                                    // No detour without alert districts: keep the normal route.
+                                    safeNote = SAFE_FALLBACK
+                                    raw = normal
+                                } else {
+                                    safeNote = SAFE_APPLIED
+                                    raw = safeRoutes
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    raw = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
+                }
+                val sitrep = alerts
+                val idx = district
+                val options = if (safe && sitrep != null) {
+                    withContext(Dispatchers.Default) {
+                        raw.map { opt ->
+                            opt.copy(
+                                alertRaions = if (idx == null) emptyList()
+                                else AlertMatcher.match(idx.alongRoute(opt.points), sitrep)
+                            )
+                        }
+                    }
+                } else raw
                 if (options.isEmpty()) {
                     _routeState.value = _routeState.value.copy(
                         loading = false,
+                        safeNote = safeNote,
                         error = if (truck) {
                             "Для вантажівки маршрут не знайдено: немає шляху без грунтовок і обмежень по вазі чи висоті"
                         } else {
@@ -412,7 +490,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                         loading = false,
                         options = options,
                         selectedIndex = 0,
-                        fitKey = _routeState.value.fitKey + 1
+                        fitKey = _routeState.value.fitKey + 1,
+                        safeNote = safeNote,
+                        safeAlerts = safe && sitrep != null
                     )
                 }
             } catch (e: Exception) {
@@ -493,6 +573,13 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         if (_routeState.value.destination != null) requestRoutes()
     }
 
+    /** Switches safe route mode: the route goes around districts with an alert now. */
+    fun setSafeMode(enabled: Boolean) {
+        if (_routeState.value.safeMode == enabled) return
+        _routeState.value = _routeState.value.copy(safeMode = enabled, safeNote = "", safeAlerts = false)
+        if (_routeState.value.destination != null) requestRoutes()
+    }
+
     fun clearRoute() {
         if (_routeState.value.navigating) stopNavigation()
         _routeState.value = _routeState.value.copy(
@@ -506,7 +593,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             suggestions = emptyList(),
             aiNote = "",
             navigating = false,
-            guidance = GuidanceState()
+            guidance = GuidanceState(),
+            safeMode = false,
+            safeNote = "",
+            safeAlerts = false
         )
     }
 
@@ -565,17 +655,42 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         _routeAlerts.value = RouteAlertState()
     }
 
+    /** Loads the district borders from the app assets once. */
+    private suspend fun ensureDistrictIndex(): DistrictIndex {
+        districtIndex?.let { return it }
+        return withContext(Dispatchers.IO) {
+            synchronized(this@NavViewModel) {
+                districtIndex ?: DistrictIndex.load(app).also { districtIndex = it }
+            }
+        }
+    }
+
+    /** Current alerts from alerts.in.ua, cached for a minute; null when offline. */
+    private suspend fun loadSitrep(): List<SitrepAlert>? {
+        val cached = cachedAlerts
+        if (cached != null && System.currentTimeMillis() - cachedAlertsAtMs < ALERT_CACHE_MS) return cached
+        return try {
+            val markdown = withContext(Dispatchers.IO) { AlertApi.fetch() }
+            val list = SitrepParser.parse(markdown)
+            cachedAlerts = list
+            cachedAlertsAtMs = System.currentTimeMillis()
+            list
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private suspend fun refreshRouteAlerts() {
         val option = _routeState.value.selected ?: return
         val points = option.points
         try {
-            val index = districtIndex ?: withContext(Dispatchers.IO) {
-                synchronized(this@NavViewModel) {
-                    districtIndex ?: DistrictIndex.load(app).also { districtIndex = it }
-                }
-            }
+            val index = ensureDistrictIndex()
             val markdown = withContext(Dispatchers.IO) { AlertApi.fetch() }
             val sitrep = SitrepParser.parse(markdown)
+            cachedAlerts = sitrep
+            cachedAlertsAtMs = System.currentTimeMillis()
             val items = withContext(Dispatchers.Default) {
                 AlertMatcher.match(index.alongRoute(points), sitrep)
             }
@@ -728,6 +843,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val NEARBY_HAZARD_M = 6000.0
         private const val MAX_HAZARDS = 400
         private const val ALERT_POLL_MS = 60_000L
+        private const val ALERT_CACHE_MS = 60_000L
         private const val MAP_ADDRESS_MIN_ZOOM = 16.0
+        private const val SAFE_APPLIED = "Тривоги враховано: райони з тривогою обходяться, якщо є об'їзд."
+        private const val SAFE_NOT_ON_ROUTE = "Тривоги враховано: маршрут не проходить районами з тривогою."
+        private const val SAFE_FALLBACK = "Тривоги враховано: безпечний об'їзд неможливий, маршрут проходить районами з тривогою."
+        private const val SAFE_NO_ALERTS = "Тривог в Україні немає."
+        private const val SAFE_UNAVAILABLE = "Тривоги недоступні: немає зв'язку з alerts.in.ua. Маршрут без об'їзду."
     }
 }

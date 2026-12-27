@@ -99,6 +99,32 @@ class OfflineGraph private constructor(
         return best
     }
 
+    /** Calls [action] for every node located inside the box (degrees). */
+    fun forEachNodeInBox(
+        latMin: Double,
+        lonMin: Double,
+        latMax: Double,
+        lonMax: Double,
+        action: (Int) -> Unit
+    ) {
+        var cx1 = ((lonMin - minLon) / cellDeg).toInt().coerceIn(0, gridX - 1)
+        var cx2 = ((lonMax - minLon) / cellDeg).toInt().coerceIn(0, gridX - 1)
+        var cy1 = ((latMin - minLat) / cellDeg).toInt().coerceIn(0, gridY - 1)
+        var cy2 = ((latMax - minLat) / cellDeg).toInt().coerceIn(0, gridY - 1)
+        if (cx1 > cx2) { val t = cx1; cx1 = cx2; cx2 = t }
+        if (cy1 > cy2) { val t = cy1; cy1 = cy2; cy2 = t }
+        for (cy in cy1..cy2) {
+            for (cx in cx1..cx2) {
+                val cell = cy * gridX + cx
+                val from = buf.getInt(cellOff + cell * 4)
+                val to = buf.getInt(cellOff + (cell + 1) * 4)
+                for (k in from until to) {
+                    action(buf.getInt(gridNodesOff + k * 4))
+                }
+            }
+        }
+    }
+
     companion object {
         private const val MAGIC = "FNUAG02\u0000"
         private const val HEADER = 60

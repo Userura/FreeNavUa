@@ -190,6 +190,19 @@ abstract class SmokeTestBase {
         assertTrue("Nikopol result not found", dest != null)
         dest!!.click()
         waitText("Почати навігацію", 240_000)
+
+        // 9a. Safe route: go around districts that are under an alert now
+        // (live data from alerts.in.ua). The note tells what happened.
+        waitText("Безпечний маршрут", 10_000)
+        capture("screen-route.png")
+        clickText("Безпечний маршрут")
+        waitFor(180_000, "safe route note") {
+            hasTextContains("Тривоги враховано") || hasTextContains("Тривог в Україні") ||
+                hasTextContains("Тривоги недоступні")
+        }
+        waitText("Почати навігацію", 300_000)
+        Thread.sleep(1_500)
+        capture("screen-safe-route.png")
         clickText("Почати навігацію")
         waitText("Навігація: Нікополь", 60_000)
         waitFor(90_000, "route alert status") {
