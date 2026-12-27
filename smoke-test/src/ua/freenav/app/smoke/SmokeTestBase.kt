@@ -46,6 +46,83 @@ abstract class SmokeTestBase {
         }
     }
 
+    /**
+     * Dark theme run: the maps are already downloaded by the main flow, so this
+     * test switches the app to the dark theme and drives the navigator again:
+     * search, route, start navigation, air alerts. Screenshots are screen-dark-*.
+     */
+    @Test
+    fun darkThemeNavigation() {
+        shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
+        shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
+        shellOut("am force-stop ua.freenav.app")
+        Thread.sleep(2_000)
+        shellOut("am start -W -n ua.freenav.app/.MainActivity")
+        try {
+            runDarkFlow()
+        } catch (e: Throwable) {
+            capture("screen-dark-fail.png")
+            throw e
+        }
+    }
+
+    private fun runDarkFlow() {
+        waitFor(90_000, "main screen in dark run") {
+            hasText("Карти: завантажено · керувати") || hasText("Карту України не завантажено")
+        }
+        // Switch the app to the dark theme.
+        val settings = device.findObject(By.desc("Налаштування"))
+        assertTrue("settings button not found", settings != null)
+        settings!!.click()
+        waitText("Темна", 20_000)
+        clickText("Темна")
+        Thread.sleep(2_000)
+        capture("screen-dark-settings.png")
+        scrollToText("Закрити", down = true)
+        clickText("Закрити")
+        waitFor(20_000, "settings closed") { device.findObjects(By.desc("Налаштування")).isNotEmpty() }
+        Thread.sleep(2_000)
+        capture("screen-dark-start.png")
+
+        // Offline search for the destination.
+        enterSearchText("Нікополь")
+        clickText("Знайти")
+        waitFor(240_000, "Nikopol search result") {
+            device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
+        }
+        Thread.sleep(1_500)
+        capture("screen-dark-search.png")
+        val dest = device.findObjects(By.textContains("Нікополь"))
+            .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
+            .minByOrNull { it.visibleBounds.top }
+        assertTrue("Nikopol result not found", dest != null)
+        dest!!.click()
+        waitText("Почати навігацію", 300_000)
+        waitFor(240_000, "route panel alert info in dark theme") {
+            hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
+                hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
+        }
+        Thread.sleep(1_500)
+        capture("screen-dark-route.png")
+
+        // Start navigation and check the alert banner.
+        clickText("Почати навігацію")
+        waitText("Навігація: Нікополь", 60_000)
+        waitFor(90_000, "route alert status in dark theme") {
+            hasText("Ракетна небезпека") || hasText("Повітряна тривога") ||
+                hasText("Тривог на маршруті немає") || hasTextContains("Тривоги недоступні")
+        }
+        Thread.sleep(2_000)
+        capture("screen-dark-nav.png")
+
+        // Open the extra controls (▼): position shift, trip log, OBD-II.
+        val more = device.findObject(By.text("▼"))
+        assertTrue("more button not found", more != null)
+        more!!.click()
+        Thread.sleep(2_000)
+        capture("screen-dark-more.png")
+    }
+
     private fun runFlow() {
         // 1. Main screen. A clean install has no map yet.
         waitText("Карту України не завантажено", 60_000)
