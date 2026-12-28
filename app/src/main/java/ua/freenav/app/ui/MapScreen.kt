@@ -1,8 +1,10 @@
 package ua.freenav.app.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -222,7 +224,26 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         hasPermission = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             viewModel.hasPermission()
-        if (hasPermission) viewModel.start()
+        if (hasPermission) {
+            viewModel.start()
+        } else {
+            // The system will not show the permission dialog again: open app settings.
+            val activity = context as? Activity
+            val canAsk = activity != null && (
+                activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ||
+                    activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+                )
+            if (activity != null && !canAsk) {
+                runCatching {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                }
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -844,7 +865,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 text = {
                     Text(
                         text = "Увімкніть геолокацію, щоб додаток знайшов ваше точне місце. " +
-                            "Без GPS він використає мобільну мережу, Wi-Fi і датчики телефону.",
+                            "Без GPS він використає мобільну мережу, Wi-Fi, Bluetooth і датчики телефону.",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 },
@@ -2351,8 +2372,8 @@ private fun signalColor(signal: SignalStatus): Color = when (signal) {
 }
 
 private fun sourceLabel(provider: String): String = when {
-    provider == "network" -> "Мережа"
-    provider == "passive" -> "Інші датчики"
+    provider == "network" -> "Мережа (Wi-Fi, стільники)"
+    provider == "passive" -> "Bluetooth / інші"
     provider == "dead-reckoning" -> "Датчики"
     else -> "GPS"
 }

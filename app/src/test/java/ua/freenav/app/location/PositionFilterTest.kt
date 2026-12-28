@@ -64,6 +64,17 @@ class PositionFilterTest {
     }
 
     @Test
+    fun longHorizonMovesFurtherThanDefault() {
+        val filter = PositionFilter()
+        filter.process(fix(speed = 10f, bearing = 0f, timeMs = 0))
+        val short = filter.predict(10_000, 0f)!!
+        val long = filter.predict(10_000, 0f, horizonS = 15.0)!!
+        assertTrue(long.lat > short.lat)
+        assertEquals(0f, short.speedMps, 0.01f)
+        assertTrue(long.speedMps > 0f)
+    }
+
+    @Test
     fun angleShortestPathAcrossNorth() {
         assertEquals(10f, AngleMath.shortestDelta(355f, 5f), 0.001f)
         assertEquals(-10f, AngleMath.shortestDelta(5f, 355f), 0.001f)

@@ -44,6 +44,16 @@ class LocationEngine(private val context: Context) {
     private var lastGoodFixAt = 0L
     private var providersKey = ""
     private var satellites = 0
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Keeps the position moving with the compass when GPS fixes stop arriving. */
+    private val sensorTick = object : Runnable {
+        override fun run() {
+            if (!started) return
+            predictFromSensors()
+            handler.postDelayed(this, 1_000L)
+        }
+    }
 
     private val locationListener = LocationListener { onLocation(it) }
 
@@ -80,6 +90,8 @@ class LocationEngine(private val context: Context) {
         sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensor ->
             sensorManager.registerListener(rotationListener, sensor, SensorManager.SENSOR_DELAY_GAME)
         }
+        handler.removeCallbacks(sensorTick)
+        handler.postDelayed(sensorTick, 1_000L)
         applyLocationSettings()
     }
 
@@ -92,6 +104,7 @@ class LocationEngine(private val context: Context) {
     fun stop() {
         if (!started) return
         started = false
+        handler.removeCallbacks(sensorTick)
         stopLocationUpdates()
         sensorManager.unregisterListener(rotationListener)
         runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
@@ -237,11 +250,48 @@ class LocationEngine(private val context: Context) {
     }
 
     private fun sourceName(provider: String): String = when {
-        provider == LocationManager.NETWORK_PROVIDER -> "Мережа"
-        provider == LocationManager.PASSIVE_PROVIDER -> "Інші датчики"
+        provider == LocationManager.NETWORK_PROVIDER -> "Мережа (Wi-Fi, стільники)"
+        provider == LocationManager.PASSIVE_PROVIDER -> "Bluetooth / інші"
         provider == "dead-reckoning" -> "Датчики"
         provider == LocationManager.GPS_PROVIDER || provider == "fused" -> "GPS"
         else -> provider
+    }
+
+    /**
+     * When GPS is lost and gives no fixes at all, the last good fix is moved
+     * forward by the compass heading and the last speed for a short time.
+     */
+    private fun predictFromSensors() {
+        val cur = _state.value
+        if (!cur.locationEnabled || cur.position == null) return
+        if (lastGoodFixAt <= 0L) return
+        val now = System.currentTimeMillis()
+        val silentMs = now - lastGoodFixAt
+        if (silentMs < GPS_LOST_MS) return
+        if (silentMs > GPS_LOST_MAX_MS) {
+            if (cur.isPredicted) {
+                _state.value = cur.copy(
+                    isPredicted = false,
+                    note = "GPS немає · остання відома позиція"
+                )
+            }
+            return
+        }
+        if (cur.speedMps < 0.8f && !cur.isPredicted) return
+        val heading = compassDeg ?: cur.headingDeg
+        val predicted = filter.predict(now, heading, horizonS = 15.0) ?: return
+        gpsBearingActive = false
+        _state.value = cur.copy(
+            position = GeoPoint(predicted.lat, predicted.lon),
+            accuracyM = predicted.accuracyM,
+            speedMps = predicted.speedMps,
+            headingDeg = AngleMath.normalize(if (predicted.hasBearing) predicted.bearingDeg else heading),
+            hasHeading = true,
+            signal = SignalStatus.WEAK,
+            note = "GPS немає · рух за датчиками",
+            provider = predicted.provider,
+            isPredicted = true
+        )
     }
 
     private fun onLocation(location: Location) {
@@ -364,5 +414,7 @@ class LocationEngine(private val context: Context) {
     private companion object {
         const val GOOD_FRESH_MS = 10_000L
         const val CACHED_MAX_AGE_MS = 15 * 60_000L
+        const val GPS_LOST_MS = 3_000L
+        const val GPS_LOST_MAX_MS = 20_000L
     }
 }

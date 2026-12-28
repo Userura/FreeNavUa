@@ -65,12 +65,13 @@ class PositionFilter(
     }
 
     /**
-     * Predicts where the user is now, using the last good fix and its speed.
-     * Speed fades to zero over 3 seconds. Returns null if there is no good fix.
+     * Predicts where the user is now, using the last good fix, its speed and
+     * the compass heading. Speed fades to zero over [horizonS] seconds.
+     * Returns null if there is no good fix.
      */
-    fun predict(timeMs: Long, headingDeg: Float): PositionFix? {
+    fun predict(timeMs: Long, headingDeg: Float, horizonS: Double = 3.0): PositionFix? {
         val last = lastAccepted ?: return null
-        val dt = ((timeMs - last.timeMs) / 1000.0).coerceIn(0.0, 3.0)
+        val dt = ((timeMs - last.timeMs) / 1000.0).coerceIn(0.0, horizonS)
         if (dt <= 0.0) return last
         val speed = last.speedMps.coerceAtLeast(0f)
         val dist = speed * dt * 0.5
@@ -80,7 +81,7 @@ class PositionFilter(
             lat = lat,
             lon = lon,
             accuracyM = last.accuracyM + (dt * 10).toFloat(),
-            speedMps = (speed * (1.0 - dt / 3.0)).toFloat(),
+            speedMps = (speed * (1.0 - dt / horizonS)).toFloat(),
             bearingDeg = bearing,
             hasBearing = true,
             timeMs = timeMs,
