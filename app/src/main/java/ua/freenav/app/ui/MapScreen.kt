@@ -430,8 +430,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 color = acrylicSurfaceColor(),
                 border = acrylicBorder(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp,
-                shadowElevation = 2.dp
+                tonalElevation = 0.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
@@ -545,8 +544,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 2.dp
+                    tonalElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier
@@ -591,8 +589,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 2.dp
+                    tonalElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier
@@ -670,8 +667,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 2.dp
+                    tonalElevation = 0.dp
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -708,8 +704,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                     border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 2.dp
+                    tonalElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -755,8 +750,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             color = acrylicSurfaceColor(),
             border = acrylicBorder(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 0.dp,
-            shadowElevation = 4.dp
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
