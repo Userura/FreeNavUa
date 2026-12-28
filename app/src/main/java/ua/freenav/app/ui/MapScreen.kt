@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -25,12 +26,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -70,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -145,6 +152,9 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val mapAddresses by viewModel.mapAddresses.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val darkTheme = themeMode.isDark(isSystemInDarkTheme())
+    // Landscape (phone on a car holder): lists and the bottom panel get shorter,
+    // so the map keeps its visible area.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showTrips by remember { mutableStateOf(false) }
     var showObd by remember { mutableStateOf(false) }
     var showMaps by remember { mutableStateOf(false) }
@@ -430,6 +440,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
                 .fillMaxWidth()
         ) {
@@ -557,7 +568,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 ) {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 220.dp)
+                            .heightIn(max = if (landscape) 112.dp else 220.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
                         routeState.suggestions.forEachIndexed { index, place ->
@@ -602,7 +613,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 ) {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 200.dp)
+                            .heightIn(max = if (landscape) 112.dp else 200.dp)
                             .verticalScroll(rememberScrollState())
                     ) {
                         routeState.searchResults.forEachIndexed { index, place ->
@@ -753,6 +764,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 5.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -763,6 +775,16 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         ) {
             Column(
                 modifier = Modifier
+                    .then(
+                        if (landscape) {
+                            // In landscape the panel must leave map space: cap its height and scroll if needed.
+                            Modifier
+                                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.62f).dp)
+                                .verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier
+                        }
+                    )
                     .animateContentSize(
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
                     )
@@ -831,6 +853,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         MapControls(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(end = 10.dp)
                 .zIndex(1f),
             follow = follow,
@@ -1298,12 +1321,14 @@ private fun RoutePanel(
             )
         }
 
-        routeState.options.forEachIndexed { index, option ->
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        @Composable
+        fun optionCard(index: Int, modifier: Modifier) {
+            val option = routeState.options[index]
             val selected = index == routeState.selectedIndex
             Surface(
-                modifier = Modifier
-                    .padding(top = 6.dp)
-                    .fillMaxWidth()
+                modifier = modifier
                     .clip(RoundedCornerShape(18.dp))
                     .clickable { onSelect(index) },
                 shape = RoundedCornerShape(18.dp),
@@ -1319,11 +1344,13 @@ private fun RoutePanel(
                 }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Варіант ${index + 1}" + if (selected) " · обрано" else "",
                             style = MaterialTheme.typography.labelMedium,
@@ -1340,6 +1367,7 @@ private fun RoutePanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (selected) "✓" else "Обрати",
                         style = MaterialTheme.typography.labelLarge,
@@ -1350,6 +1378,25 @@ private fun RoutePanel(
                         }
                     )
                 }
+            }
+        }
+
+        if (landscape) {
+            // Landscape is low: the route options sit side by side and keep the panel short.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                routeState.options.forEachIndexed { index, _ ->
+                    optionCard(index, Modifier.weight(1f))
+                }
+            }
+        } else {
+            routeState.options.forEachIndexed { index, _ ->
+                optionCard(index, Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         }
 
@@ -1401,12 +1448,14 @@ private fun RoutePanel(
         ) {
             Text("Почати навігацію")
         }
-        Text(
-            text = "Довге натискання на карту — інша точка призначення.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
-        )
+        if (!landscape) {
+            Text(
+                text = "Довге натискання на карту — інша точка призначення.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
     }
 }
 
@@ -1421,107 +1470,135 @@ private fun NavigationPanel(
     onResetShift: () -> Unit
 ) {
     val guidance = routeState.guidance
-    Column {
-        RouteAlertBanner(routeAlerts)
-        Text(
-            text = "Навігація: ${routeState.destinationName}",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (guidance.arrived) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    @Composable
+    fun guidanceBlock(modifier: Modifier = Modifier) {
+        Column(modifier = modifier) {
             Text(
-                text = "Ви прибули",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 6.dp)
+                text = "Навігація: ${routeState.destinationName}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = routeState.destinationName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Row(
-                modifier = Modifier.padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (guidance.arrived) {
                 Text(
-                    text = directionGlyph(guidance.direction),
-                    fontSize = 28.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Ви прибули",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Text(
+                    text = routeState.destinationName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Row(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = if (guidance.distanceM <= 20.0) {
-                            "Зараз"
-                        } else {
-                            "Через ${RouteAdvisor.formatDistance(guidance.distanceM)}"
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        text = directionGlyph(guidance.direction),
+                        fontSize = 28.sp,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = guidance.title.replaceFirstChar { it.uppercase() },
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = if (guidance.distanceM <= 20.0) {
+                                "Зараз"
+                            } else {
+                                "Через ${RouteAdvisor.formatDistance(guidance.distanceM)}"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = guidance.title.replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                }
+            }
+            if (guidance.offRoute) {
+                Text(
+                    text = "Ви відхилилися від маршруту. Поверніться на маршрут або побудуйте новий.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            if (!routeState.voiceUkrainian) {
+                Text(
+                    text = "Голос українською недоступний на пристрої. Підказки показуються текстом.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun controlsBlock(modifier: Modifier = Modifier) {
+        Column(modifier = modifier) {
+            PositionShiftRow(
+                offsetM = routeState.manualOffsetM,
+                onShift = onShift,
+                onReset = onResetShift
+            )
+            if (tripLogEnabled && !guidance.arrived) {
+                Text(
+                    text = "Поїздка записується в журнал на пристрої",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onToggleVoice,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(34.dp)
+                ) {
+                    Text(if (routeState.voiceEnabled) "Голос: увімк." else "Голос: вимк.")
+                }
+                OutlinedButton(
+                    onClick = onStop,
+                    shape = CircleShape,
+                    border = glassButtonBorder(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f).height(34.dp)
+                ) {
+                    Text("Завершити")
                 }
             }
         }
-        if (guidance.offRoute) {
-            Text(
-                text = "Ви відхилилися від маршруту. Поверніться на маршрут або побудуйте новий.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-        if (!routeState.voiceUkrainian) {
-            Text(
-                text = "Голос українською недоступний на пристрої. Підказки показуються текстом.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-        PositionShiftRow(
-            offsetM = routeState.manualOffsetM,
-            onShift = onShift,
-            onReset = onResetShift
-        )
-        if (tripLogEnabled && !guidance.arrived) {
-            Text(
-                text = "Поїздка записується в журнал на пристрої",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-        Row(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilledTonalButton(
-                onClick = onToggleVoice,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.weight(1f).height(34.dp)
-            ) {
-                Text(if (routeState.voiceEnabled) "Голос: увімк." else "Голос: вимк.")
+    }
+
+    if (landscape) {
+        // Landscape screen is low: the instructions sit on the left and the
+        // controls on the right, so the panel stays short and the map is visible.
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(modifier = Modifier.weight(1.15f)) {
+                RouteAlertBanner(routeAlerts)
+                guidanceBlock()
             }
-            OutlinedButton(
-                onClick = onStop,
-                shape = CircleShape,
-                border = glassButtonBorder(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier.weight(1f).height(34.dp)
-            ) {
-                Text("Завершити")
-            }
+            controlsBlock(Modifier.weight(1f))
+        }
+    } else {
+        Column {
+            RouteAlertBanner(routeAlerts)
+            guidanceBlock()
+            controlsBlock()
         }
     }
 }

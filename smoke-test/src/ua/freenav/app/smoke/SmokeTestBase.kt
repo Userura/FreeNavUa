@@ -305,6 +305,25 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(2_000)
         capture("screen-alerts.png")
+
+        // 10. Landscape orientation (phone on a car holder): the navigation
+        // screen must fit: instructions, alert banner and buttons stay visible.
+        try {
+            shellOut("settings put system accelerometer_rotation 0")
+            shellOut("settings put system user_rotation 1")
+            waitFor(30_000, "landscape navigation") {
+                device.displayWidth > device.displayHeight &&
+                    hasText("Навігація: Нікополь") && hasText("Завершити")
+            }
+            Thread.sleep(3_000)
+            capture("screen-landscape.png")
+        } finally {
+            // Back to portrait for the other tests in this run.
+            shellOut("settings put system user_rotation 0")
+            runCatching { waitFor(30_000, "portrait again") { device.displayHeight > device.displayWidth } }
+            shellOut("settings put system accelerometer_rotation 1")
+            Thread.sleep(2_000)
+        }
     }
 
     /** Types [text] into the search field, replacing what is there. */

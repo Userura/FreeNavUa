@@ -69,10 +69,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- No fixed orientation: the interface also works in landscape (car holder). -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:screenOrientation="portrait">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
