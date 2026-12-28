@@ -68,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -155,12 +156,13 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     // Landscape (phone on a car holder): lists and the bottom panel get shorter,
     // so the map keeps its visible area.
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    var showTrips by remember { mutableStateOf(false) }
-    var showObd by remember { mutableStateOf(false) }
-    var showMaps by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showLocationDialog by remember { mutableStateOf(false) }
-    var locationPromptDismissed by remember { mutableStateOf(false) }
+    // Dialogs survive rotation (phone on a car holder): the state is saved.
+    var showTrips by rememberSaveable { mutableStateOf(false) }
+    var showObd by rememberSaveable { mutableStateOf(false) }
+    var showMaps by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showLocationDialog by rememberSaveable { mutableStateOf(false) }
+    var locationPromptDismissed by rememberSaveable { mutableStateOf(false) }
     val openLocationSettings: () -> Unit = {
         showLocationDialog = false
         val opened = runCatching {

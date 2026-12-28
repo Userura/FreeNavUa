@@ -185,6 +185,11 @@ abstract class SmokeTestBase {
         clickText("Автоматична")
         waitText("Світла", 10_000)
         capture("screen-settings.png")
+        // Landscape: the settings dialog stays open and fits the low screen.
+        inLandscape("settings") {
+            waitText("Налаштування", 20_000)
+            capture("screen-landscape-settings.png")
+        }
 
         // 1c. Check for an app update inside the settings menu.
         scrollToText("Перевірити оновлення", down = true)
@@ -245,6 +250,12 @@ abstract class SmokeTestBase {
         Thread.sleep(2_500)
         capture("screen-map-ukraine.png")
 
+        // 6c. Landscape: the main screen (dashboard) keeps the map visible.
+        inLandscape("dashboard") {
+            waitFor(20_000, "dashboard in landscape") { hasText("Слідувати") && hasText("В центр") }
+            capture("screen-landscape-dashboard.png")
+        }
+
         // 7. Offline address search from the downloaded file.
         enterSearchText("Київ")
         clickText("Знайти")
@@ -297,6 +308,12 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(1_500)
         capture("screen-route.png")
+        // 9a. Landscape: route variants sit side by side, the panel stays low.
+        inLandscape("route") {
+            waitText("Почати навігацію", 30_000)
+            capture("screen-landscape-route.png")
+        }
+        waitText("Почати навігацію", 30_000)
         clickText("Почати навігацію")
         waitText("Навігація: Нікополь", 60_000)
         waitFor(90_000, "route alert status") {
@@ -308,21 +325,28 @@ abstract class SmokeTestBase {
 
         // 10. Landscape orientation (phone on a car holder): the navigation
         // screen must fit: instructions, alert banner and buttons stay visible.
+        inLandscape("navigation") {
+            waitFor(30_000, "landscape navigation") {
+                hasText("Навігація: Нікополь") && hasText("Завершити")
+            }
+            capture("screen-landscape.png")
+        }
+    }
+
+    /** Turns the emulator to landscape, runs [block], then returns to portrait. */
+    private fun inLandscape(what: String, block: () -> Unit) {
         try {
             shellOut("settings put system accelerometer_rotation 0")
             shellOut("settings put system user_rotation 1")
-            waitFor(30_000, "landscape navigation") {
-                device.displayWidth > device.displayHeight &&
-                    hasText("Навігація: Нікополь") && hasText("Завершити")
-            }
+            waitFor(30_000, "landscape: $what") { device.displayWidth > device.displayHeight }
             Thread.sleep(3_000)
-            capture("screen-landscape.png")
+            block()
         } finally {
-            // Back to portrait for the other tests in this run.
+            // Back to portrait for the rest of the flow.
             shellOut("settings put system user_rotation 0")
             runCatching { waitFor(30_000, "portrait again") { device.displayHeight > device.displayWidth } }
             shellOut("settings put system accelerometer_rotation 1")
-            Thread.sleep(2_000)
+            Thread.sleep(3_000)
         }
     }
 
