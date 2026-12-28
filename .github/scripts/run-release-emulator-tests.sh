@@ -38,7 +38,7 @@ timeout -k 15 2100 adb shell am instrument -w -e class ua.freenav.app.releasetes
   ua.freenav.app.releasetest.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee instrument.txt
 status=${PIPESTATUS[0]}
 echo "instrument exit=$status"
-if grep -q "FAILURES" instrument.txt || ! grep -q "OK (1 test)" instrument.txt; then
+if grep -q "FAILURES" instrument.txt || ! grep -Eq "OK \([0-9]+ tests?\)" instrument.txt; then
   status=1
 else
   status=0

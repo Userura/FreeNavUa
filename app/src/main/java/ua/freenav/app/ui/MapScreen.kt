@@ -1732,7 +1732,11 @@ private fun Dashboard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(checked = tripLogEnabled, onCheckedChange = onToggleTripLog)
+                Switch(
+                    checked = tripLogEnabled,
+                    onCheckedChange = onToggleTripLog,
+                    colors = glassSwitchColors()
+                )
             }
             TextButton(
                 onClick = onShowTrips,
