@@ -210,7 +210,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Offline data (maps, roads, search) and app updates ----
 
-    fun mapStyleUri(): String = OfflineData.mapStyleUri(app)
+    fun mapStyleUri(dark: Boolean = false): String = OfflineData.mapStyleUri(app, dark)
 
     fun setDataUrl(url: String) = offline.setBaseUrl(url)
 

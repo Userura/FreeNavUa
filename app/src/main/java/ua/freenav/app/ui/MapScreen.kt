@@ -109,9 +109,11 @@ import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripRecord
 import ua.freenav.app.ui.theme.BlurBehind
 import ua.freenav.app.ui.theme.ThemeMode
+import androidx.compose.foundation.isSystemInDarkTheme
 import ua.freenav.app.ui.theme.acrylicBorder
 import ua.freenav.app.ui.theme.acrylicDialogColor
 import ua.freenav.app.ui.theme.acrylicSurfaceColor
+import ua.freenav.app.ui.theme.isDarkColors
 import ua.freenav.app.ui.theme.glassButtonBorder
 import ua.freenav.app.ui.theme.glassSwitchColors
 import ua.freenav.app.ui.theme.isDarkColors
@@ -138,6 +140,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
     val mapAddresses by viewModel.mapAddresses.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val darkTheme = themeMode.isDark(isSystemInDarkTheme())
     var showTrips by remember { mutableStateOf(false) }
     var showObd by remember { mutableStateOf(false) }
     var showMaps by remember { mutableStateOf(false) }
@@ -323,10 +326,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             }
         )
 
-        // Load the map style when the map view is ready and when map data changes.
-        LaunchedEffect(map, mapsState.mapStyleKey) {
+        // Load the map style when the map view is ready, when map data changes
+        // and when the app theme switches between light and dark.
+        LaunchedEffect(map, mapsState.mapStyleKey, darkTheme) {
             val m = map ?: return@LaunchedEffect
-            m.setStyle(Style.Builder().fromUri(viewModel.mapStyleUri())) { style ->
+            m.setStyle(Style.Builder().fromUri(viewModel.mapStyleUri(darkTheme))) { style ->
                 controller.onStyleLoaded(style)
                 val rs = viewModel.routeState.value
                 controller.setRoutes(rs.options, rs.selectedIndex, rs.destination)
@@ -378,6 +382,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 shape = RoundedCornerShape(22.dp),
                 color = acrylicSurfaceColor(),
                 border = acrylicBorder(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 0.dp,
                 shadowElevation = 2.dp
             ) {
@@ -403,7 +408,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         modifier = Modifier.weight(1f).height(38.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.16f),
-                        border = acrylicBorder()
+                        border = acrylicBorder(),
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp),
@@ -491,6 +497,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     shape = RoundedCornerShape(18.dp),
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 2.dp
                 ) {
@@ -536,6 +543,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     shape = RoundedCornerShape(18.dp),
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 2.dp
                 ) {
@@ -593,7 +601,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         .fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
-                    border = acrylicBorder()
+                    border = acrylicBorder(),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer
                 ) {
                     Text(
                         text = routeState.error,
@@ -613,6 +622,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     shape = RoundedCornerShape(14.dp),
                     color = acrylicSurfaceColor(),
                     border = acrylicBorder(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     shadowElevation = 2.dp
                 ) {
@@ -697,6 +707,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             shape = RoundedCornerShape(20.dp),
             color = acrylicSurfaceColor(),
             border = acrylicBorder(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             shadowElevation = 4.dp
         ) {
@@ -860,6 +871,8 @@ private fun SettingsDialog(
         modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { Text("Налаштування", style = MaterialTheme.typography.titleLarge) },
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_settings_btn")) {
@@ -889,6 +902,11 @@ private fun SettingsDialog(
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                         } else {
                             Color.White.copy(alpha = 0.06f)
+                        },
+                        contentColor = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
                         }
                     ) {
                         Row(
@@ -1200,6 +1218,11 @@ private fun RoutePanel(
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                },
+                contentColor = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
                 }
             ) {
                 Row(
@@ -1244,7 +1267,11 @@ private fun RoutePanel(
                 text = routeAlertSummary(selectedRoute.alertRaions),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
-                color = if (hasAlerts) Color(0xFFB3261E) else Color(0xFF2E7D32),
+                color = if (hasAlerts) {
+                    if (isDarkColors()) Color(0xFFFF8A80) else Color(0xFFB3261E)
+                } else {
+                    if (isDarkColors()) Color(0xFF81C784) else Color(0xFF2E7D32)
+                },
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -1756,6 +1783,8 @@ private fun MapsDialog(
         modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_maps_btn")) { Text("Закрити") }
         },
@@ -2044,6 +2073,8 @@ private fun ObdDialog(
         modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { Text("OBD-II адаптер", style = MaterialTheme.typography.titleLarge) },
         text = {
             BlurBehind()
@@ -2139,6 +2170,8 @@ private fun TripsDialog(
         modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
         shape = RoundedCornerShape(24.dp),
         containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
         title = { Text("Журнал поїздок", style = MaterialTheme.typography.titleLarge) },
         text = {
             BlurBehind()

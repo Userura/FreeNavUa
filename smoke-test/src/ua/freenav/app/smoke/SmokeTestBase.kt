@@ -115,7 +115,18 @@ abstract class SmokeTestBase {
         Thread.sleep(2_000)
         capture("screen-dark-nav.png")
 
-        // Open the extra controls (▼): position shift, trip log, OBD-II.
+        // Finish the trip, cancel the route and open the extra controls (▼)
+        // on the dashboard: position shift, trip log, OBD-II.
+        clickText("Завершити")
+        waitText("Скасувати", 60_000)
+        Thread.sleep(1_500)
+        capture("screen-dark-route-after.png")
+        clickText("Скасувати")
+        waitFor(60_000, "dashboard after trip") {
+            hasText("Слідувати: увімк.") || hasText("Слідувати") || hasText("В центр")
+        }
+        Thread.sleep(1_500)
+        capture("screen-dark-dashboard.png")
         val more = device.findObject(By.text("▼"))
         assertTrue("more button not found", more != null)
         more!!.click()
