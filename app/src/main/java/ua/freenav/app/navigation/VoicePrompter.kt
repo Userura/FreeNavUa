@@ -28,6 +28,10 @@ class VoicePrompter(context: Context) {
         if (released) return
         val engine = tts
         if (status != TextToSpeech.SUCCESS || engine == null) {
+            // Clear the failed engine, so a later start() can try again.
+            runCatching { tts?.shutdown() }
+            tts = null
+            ready = false
             callback?.invoke(false)
             callback = null
             return

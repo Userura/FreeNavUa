@@ -65,7 +65,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     @Volatile
     private var guide: RouteGuidance? = null
-    private var prompterStarted = false
 
     @Volatile
     private var allHazards: List<Hazard>? = null
@@ -95,6 +94,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var searchEngine: OfflineSearch? = null
     private var suggestJob: Job? = null
+    private var searchJob: Job? = null
     private var addressJob: Job? = null
 
     /** House numbers of the visible map area (labels on the map at high zoom). */
@@ -208,6 +208,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         alertJob?.cancel()
         routeAlertsJob?.cancel()
         suggestJob?.cancel()
+        searchJob?.cancel()
         addressJob?.cancel()
         offline.close()
         super.onCleared()
@@ -238,12 +239,14 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setQuery(value: String) {
         val prev = _routeState.value
         if (value == prev.query) return
-        // Typing a new query clears the old list and starts live suggestions.
+        // Typing a new query clears the old list, stops the old search and starts live suggestions.
+        searchJob?.cancel()
         _routeState.value = prev.copy(
             query = value,
             searchResults = emptyList(),
             suggestions = emptyList(),
             aiNote = "",
+            searching = false,
             error = ""
         )
         scheduleSuggestions(value)
@@ -309,9 +312,13 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun search() {
         suggestJob?.cancel()
+        searchJob?.cancel()
         val query = _routeState.value.query.trim()
         if (query.length < 2) {
-            _routeState.value = _routeState.value.copy(error = "Введіть назву адреси (мінімум 2 літери)")
+            _routeState.value = _routeState.value.copy(
+                searching = false,
+                error = "Введіть назву адреси (мінімум 2 літери)"
+            )
             return
         }
         if (!OfflineData.hasSearch(app)) {
@@ -326,12 +333,15 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         _routeState.value = _routeState.value.copy(
             searching = true, error = "", searchResults = emptyList(), suggestions = emptyList()
         )
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
                     ensureSearchEngine().searchSmart(query, 6, _position.value)
                 }
-                _routeState.value = _routeState.value.copy(
+                // The user may have typed a new query while this search was running.
+                val cur = _routeState.value
+                if (cur.query.trim() != query) return@launch
+                _routeState.value = cur.copy(
                     searching = false,
                     searchResults = outcome.results,
                     aiNote = outcome.note,
@@ -339,8 +349,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                         "Адресу не знайдено. Перевірте написання або додайте місто"
                     } else ""
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _routeState.value = _routeState.value.copy(
+                val cur = _routeState.value
+                if (cur.query.trim() != query) return@launch
+                _routeState.value = cur.copy(
                     searching = false,
                     error = "Офлайн-пошук недоступний: ${e.message ?: "помилка даних"}"
                 )
@@ -350,6 +364,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectPlace(place: PlaceResult) {
         suggestJob?.cancel()
+        searchJob?.cancel()
         val shortName = place.name.substringBefore(",").trim().ifEmpty { place.name }
         _routeState.value = _routeState.value.copy(
             destination = GeoPoint(place.lat, place.lon),
@@ -365,6 +380,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setDestinationFromMap(lat: Double, lon: Double) {
         suggestJob?.cancel()
+        searchJob?.cancel()
         _routeState.value = _routeState.value.copy(
             destination = GeoPoint(lat, lon),
             destinationName = "Точка на карті",
@@ -543,6 +559,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearRoute() {
         if (_routeState.value.navigating) stopNavigation()
+        searchJob?.cancel()
         _routeState.value = _routeState.value.copy(
             destination = null,
             destinationName = "",
@@ -553,6 +570,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             searchResults = emptyList(),
             suggestions = emptyList(),
             aiNote = "",
+            searching = false,
             navigating = false,
             guidance = GuidanceState(),
             alertsChecked = false,
@@ -682,8 +700,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun ensurePrompter() {
-        if (prompterStarted) return
-        prompterStarted = true
+        // start() does nothing when the engine is running; after a failed start it tries again.
         prompter.start { ukrainian ->
             _routeState.value = _routeState.value.copy(voiceUkrainian = ukrainian)
         }

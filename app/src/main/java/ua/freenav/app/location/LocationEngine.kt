@@ -181,7 +181,7 @@ class LocationEngine(private val context: Context) {
         )
     }
 
-    @SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission", "InlinedApi")
     private fun requestProviders(
         fine: Boolean,
         gps: Boolean,

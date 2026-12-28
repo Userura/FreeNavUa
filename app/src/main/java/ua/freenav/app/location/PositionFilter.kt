@@ -51,14 +51,18 @@ class PositionFilter(
             lastAccepted = fix
             return FilterResult(true, fix = fix, weak = fix.accuracyM > weakAccuracyM)
         }
-        val dt = ((fix.timeMs - prev.timeMs) / 1000.0).coerceAtLeast(0.001)
+        val elapsedS = (fix.timeMs - prev.timeMs) / 1000.0
+        val dt = elapsedS.coerceAtLeast(0.001)
         val dist = distanceMeters(prev.lat, prev.lon, fix.lat, fix.lon)
         val allowed = max(prev.accuracyM, fix.accuracyM) * 2.5 + 80.0 + maxSpeedMps * dt
         if (dist > allowed) {
             return FilterResult(false, "Стрибок координат: ${dist.roundToInt()} м за ${"%.1f".format(dt)} с")
         }
-        if (dist / dt > maxSpeedMps) {
-            return FilterResult(false, "Неможлива швидкість: ${(dist / dt * 3.6).roundToInt()} км/год")
+        // Two fixes with the same (or nearly the same) timestamp would turn any
+        // movement into an impossible speed, so speed is checked only for fixes
+        // that are at least MIN_SPEED_INTERVAL_S apart.
+        if (elapsedS >= MIN_SPEED_INTERVAL_S && dist / elapsedS > maxSpeedMps) {
+            return FilterResult(false, "Неможлива швидкість: ${(dist / elapsedS * 3.6).roundToInt()} км/год")
         }
         lastAccepted = fix
         return FilterResult(true, fix = fix, weak = fix.accuracyM > weakAccuracyM)
@@ -96,6 +100,9 @@ class PositionFilter(
     companion object {
         /** A fix worse than this is coarse (cell/Wi-Fi) and does not go through the jump filter. */
         const val LOW_ACCURACY_M = 150f
+
+        /** Minimum time between two fixes for the speed check. */
+        private const val MIN_SPEED_INTERVAL_S = 0.2
         private const val EARTH_RADIUS_M = 6_371_000.0
 
         fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

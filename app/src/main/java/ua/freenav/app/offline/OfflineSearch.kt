@@ -64,7 +64,6 @@ class OfflineSearch(
         val q = normalize(prepared)
         if (q.length < 2) return Outcome(emptyList())
         val variants = variantList(prepared)
-        val tokens = q.split(' ').filter { it.isNotEmpty() }
         val hits = ArrayList<Scored>(24)
 
         // 1. Exact house addresses ("Київ Хрещатик 22", "Шевченка 10 Львів").

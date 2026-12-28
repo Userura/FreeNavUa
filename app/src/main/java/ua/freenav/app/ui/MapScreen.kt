@@ -120,7 +120,6 @@ import ua.freenav.app.ui.theme.acrylicSurfaceColor
 import ua.freenav.app.ui.theme.isDarkColors
 import ua.freenav.app.ui.theme.glassButtonBorder
 import ua.freenav.app.ui.theme.glassSwitchColors
-import ua.freenav.app.ui.theme.isDarkColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -186,10 +185,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         if (granted) startVoice()
         else viewModel.reportSearchError("Голосовий ввід недоступний: немає дозволу на мікрофон")
     }
+    // True when the user has not allowed Bluetooth: the dialog then explains it
+    // instead of showing an empty list of paired devices.
+    var btDenied by remember { mutableStateOf(false) }
     val btPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { showObd = true }
+    ) { granted ->
+        btDenied = !granted
+        showObd = true
+    }
     val openObd = {
+        btDenied = false
         if (Build.VERSION.SDK_INT >= 31 &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -389,7 +395,9 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                     Lifecycle.Event.ON_PAUSE -> view.onPause()
                     Lifecycle.Event.ON_RESUME -> {
                         view.onResume()
-                        // The user may have changed the GPS switch in Settings.
+                        // The user may have changed the GPS switch or the permission in Settings.
+                        hasPermission = viewModel.hasPermission()
+                        if (hasPermission) viewModel.start()
                         viewModel.refreshLocation()
                     }
                     Lifecycle.Event.ON_STOP -> {
@@ -884,6 +892,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             ObdDialog(
                 devices = remember(showObd) { viewModel.obdDevices() },
                 hasBluetooth = viewModel.hasBluetooth(),
+                btDenied = btDenied,
                 state = obdState,
                 onConnect = viewModel::connectObd,
                 onDisconnect = viewModel::disconnectObd,
@@ -2164,6 +2173,7 @@ private fun obdSummary(s: ObdState): String = when {
 private fun ObdDialog(
     devices: List<ObdDevice>,
     hasBluetooth: Boolean,
+    btDenied: Boolean,
     state: ObdState,
     onConnect: (String) -> Unit,
     onDisconnect: () -> Unit,
@@ -2212,7 +2222,13 @@ private fun ObdDialog(
                         modifier = Modifier.padding(bottom = 6.dp)
                     )
                 }
-                if (!hasBluetooth) {
+                if (btDenied) {
+                    Text(
+                        text = "Немає дозволу на Bluetooth. Дайте дозвіл у налаштуваннях телефона або натисніть «Підключити» ще раз.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (!hasBluetooth) {
                     Text(
                         text = "На цьому пристрої немає Bluetooth.",
                         style = MaterialTheme.typography.bodySmall,

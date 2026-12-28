@@ -27,6 +27,26 @@ class PositionFilterTest {
     }
 
     @Test
+    fun acceptsTwoFixesWithTheSameTimestamp() {
+        val filter = PositionFilter()
+        assertTrue(filter.process(fix(timeMs = 1000)).accepted)
+        // About 7 m east at the very same millisecond: not an impossible speed.
+        val sameTime = filter.process(fix(lon = 30.5235, timeMs = 1000))
+        assertTrue(sameTime.accepted)
+        assertFalse(sameTime.weak)
+    }
+
+    @Test
+    fun stillRejectsImpossibleSpeedBetweenFixesTenSecondsApart() {
+        val filter = PositionFilter()
+        assertTrue(filter.process(fix(timeMs = 1000)).accepted)
+        // About 606 m north in 10 s: about 218 km/h, too fast for a car.
+        val fast = filter.process(fix(lat = 50.4555, timeMs = 11_000))
+        assertFalse(fast.accepted)
+        assertTrue(fast.reason, fast.reason.contains("швидкість"))
+    }
+
+    @Test
     fun rejectsHugeJump() {
         val filter = PositionFilter()
         filter.process(fix(timeMs = 0))

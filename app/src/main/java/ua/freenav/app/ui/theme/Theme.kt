@@ -3,7 +3,6 @@ package ua.freenav.app.ui.theme
 import android.os.Build
 import android.view.View
 import android.view.Window
-import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,21 +155,15 @@ fun glassSwitchColors(): SwitchColors = SwitchDefaults.colors(
 )
 
 /** Blurs the content behind a dialog window on Android 12+ (frosted glass).
- * The gray dim layer is removed: the glass panel itself separates the window. */
+ * The screen behind the dialog stays dimmed: the dialog card is translucent,
+ * and without the dim its text mixes with the text of the screen under it. */
 @Composable
 fun BlurBehind(radiusPx: Int = 54) {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = findDialogWindow(view)
-        if (window != null) {
-            runCatching {
-                window.setDimAmount(0f)
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                window.attributes = window.attributes.apply { dimAmount = 0f }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching { window.setBackgroundBlurRadius(radiusPx) }
-            }
+        if (window != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { window.setBackgroundBlurRadius(radiusPx) }
         }
         onDispose { }
     }
