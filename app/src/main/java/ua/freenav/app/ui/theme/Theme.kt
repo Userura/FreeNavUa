@@ -133,7 +133,7 @@ fun acrylicSurfaceColor(): Color =
 /** Bottom panels over the map: denser glass, so route text does not mix with map labels. */
 @Composable
 fun acrylicBottomPanelColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.92f else 0.93f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.97f else 0.98f)
 
 /** Dialog cards: dense glass, so the controls under the dialog never show through the text. */
 @Composable
