@@ -2,7 +2,7 @@ package ua.freenav.app.location
 
 data class GeoPoint(val lat: Double, val lon: Double)
 
-enum class SignalStatus { NO_PERMISSION, SEARCHING, GOOD, WEAK, REJECTED }
+enum class SignalStatus { NO_PERMISSION, LOCATION_OFF, SEARCHING, GOOD, WEAK, REJECTED }
 
 data class NavState(
     val position: GeoPoint? = null,
@@ -13,7 +13,11 @@ data class NavState(
     val signal: SignalStatus = SignalStatus.SEARCHING,
     val note: String = "",
     val provider: String = "",
-    val isPredicted: Boolean = false
+    val isPredicted: Boolean = false,
+    /** The system location switch (all providers) is on. */
+    val locationEnabled: Boolean = true,
+    /** The GPS provider is on; when false, network and sensors are used. */
+    val gpsEnabled: Boolean = true
 ) {
     val speedKmh: Int get() = (speedMps * 3.6f).toInt()
 }

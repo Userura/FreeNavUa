@@ -1,8 +1,10 @@
 package ua.freenav.app.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -145,6 +147,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var showObd by remember { mutableStateOf(false) }
     var showMaps by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
+    var locationPromptDismissed by remember { mutableStateOf(false) }
+    val openLocationSettings: () -> Unit = {
+        showLocationDialog = false
+        val opened = runCatching {
+            context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+        }.isSuccess
+        if (!opened) {
+            runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }
+    }
 
     // Voice input for the search field (Ukrainian, on-device when available).
     val voice = remember { VoiceInput(context) }
@@ -221,6 +234,15 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 Manifest.permission.ACCESS_COARSE_LOCATION
             )
         )
+    }
+
+    // On launch (and when the switch changes) check GPS and offer to turn it on.
+    LaunchedEffect(hasPermission, state.locationEnabled, state.gpsEnabled, locationPromptDismissed) {
+        if (hasPermission && !locationPromptDismissed &&
+            (!state.locationEnabled || !state.gpsEnabled)
+        ) {
+            showLocationDialog = true
+        }
     }
 
     // Smooth arrow movement: animated position and animated bearing.
@@ -344,7 +366,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 val view = mapViewHolder.value ?: return@LifecycleEventObserver
                 when (event) {
                     Lifecycle.Event.ON_PAUSE -> view.onPause()
-                    Lifecycle.Event.ON_RESUME -> view.onResume()
+                    Lifecycle.Event.ON_RESUME -> {
+                        view.onResume()
+                        // The user may have changed the GPS switch in Settings.
+                        viewModel.refreshLocation()
+                    }
                     Lifecycle.Event.ON_STOP -> {
                         view.onStop()
                         viewModel.stop()
@@ -762,6 +788,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                 )
                             )
                         },
+                        onOpenLocationSettings = openLocationSettings,
                         onCenter = {
                             follow = true
                             userZoom = false
@@ -796,6 +823,47 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             },
             onLocate = centerOnMe
         )
+
+        if (showLocationDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    showLocationDialog = false
+                    locationPromptDismissed = true
+                },
+                modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                containerColor = acrylicDialogColor(),
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurface,
+                title = {
+                    Text(
+                        text = if (!state.locationEnabled) "Геолокація вимкнена" else "GPS вимкнено",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Увімкніть геолокацію, щоб додаток знайшов ваше точне місце. " +
+                            "Без GPS він використає мобільну мережу, Wi-Fi і датчики телефону.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = openLocationSettings,
+                        modifier = Modifier.testTag("enable_location_dialog_btn")
+                    ) { Text("Увімкнути") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showLocationDialog = false
+                            locationPromptDismissed = true
+                        }
+                    ) { Text("Пізніше") }
+                }
+            )
+        }
 
         if (showObd) {
             ObdDialog(
@@ -1594,6 +1662,7 @@ private fun Dashboard(
     onShift: (Double) -> Unit,
     onResetShift: () -> Unit,
     onRequestPermission: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
     onCenter: () -> Unit
 ) {
     // Extra controls stay folded so the map has more free space.
@@ -1648,6 +1717,19 @@ private fun Dashboard(
             Text("Дати дозвіл на геолокацію")
         }
     } else {
+        if (!state.locationEnabled || !state.gpsEnabled) {
+            Button(
+                onClick = onOpenLocationSettings,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .testTag("enable_location_btn")
+            ) {
+                Text(if (!state.locationEnabled) "Увімкнути геолокацію" else "Увімкнути GPS")
+            }
+            Spacer(modifier = Modifier.size(4.dp))
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2264,14 +2346,23 @@ private fun signalColor(signal: SignalStatus): Color = when (signal) {
     SignalStatus.WEAK -> Color(0xFFE0A100)
     SignalStatus.REJECTED -> Color(0xFFD93025)
     SignalStatus.NO_PERMISSION -> Color(0xFFD93025)
+    SignalStatus.LOCATION_OFF -> Color(0xFFD93025)
     SignalStatus.SEARCHING -> Color(0xFF7A8481)
+}
+
+private fun sourceLabel(provider: String): String = when {
+    provider == "network" -> "Мережа"
+    provider == "passive" -> "Інші датчики"
+    provider == "dead-reckoning" -> "Датчики"
+    else -> "GPS"
 }
 
 private fun statusTitle(state: NavState): String = when (state.signal) {
     SignalStatus.NO_PERMISSION -> "Немає дозволу на геолокацію"
-    SignalStatus.SEARCHING -> "Пошук супутників…"
-    SignalStatus.GOOD -> "GPS: добрий сигнал · ±${state.accuracyM.toInt()} м"
-    SignalStatus.WEAK -> "GPS: слабкий сигнал · ±${state.accuracyM.toInt()} м"
+    SignalStatus.LOCATION_OFF -> "Геолокація вимкнена"
+    SignalStatus.SEARCHING -> if (state.gpsEnabled) "Пошук супутників…" else "GPS вимкнено · пошук мережі…"
+    SignalStatus.GOOD -> "${sourceLabel(state.provider)}: добрий сигнал · ±${state.accuracyM.toInt()} м"
+    SignalStatus.WEAK -> "${sourceLabel(state.provider)}: слабкий сигнал · ±${state.accuracyM.toInt()} м"
     SignalStatus.REJECTED -> "Сигнал відхилено"
 }
 

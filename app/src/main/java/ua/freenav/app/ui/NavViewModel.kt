@@ -193,6 +193,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         engine.stop()
     }
 
+    /** Re-checks the GPS switch after the user comes back from Settings. */
+    fun refreshLocation() {
+        if (started) engine.refresh()
+    }
+
     override fun onCleared() {
         engine.stop()
         prompter.release()

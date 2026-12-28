@@ -66,6 +66,36 @@ abstract class SmokeTestBase {
         }
     }
 
+    /**
+     * Launch check with the system location switch off: the app must notice it
+     * at startup, show the "location off" dialog and offer the enable button.
+     */
+    @Test
+    fun locationOffPromptOnLaunch() {
+        shellOut("cmd location set-location-enabled false")
+        try {
+            shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
+            shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
+            shellOut("am force-stop ua.freenav.app")
+            Thread.sleep(2_000)
+            shellOut("am start -W -n ua.freenav.app/.MainActivity")
+            waitFor(90_000, "location off dialog") {
+                hasText("Геолокація вимкнена")
+            }
+            waitText("Пізніше", 20_000)
+            Thread.sleep(1_500)
+            capture("screen-location-off-dialog.png")
+            clickText("Пізніше")
+            waitText("Увімкнути геолокацію", 30_000)
+            Thread.sleep(1_500)
+            capture("screen-location-off.png")
+        } finally {
+            // Restore the switch for the other tests in this run.
+            shellOut("cmd location set-location-enabled true")
+            shellOut("am force-stop ua.freenav.app")
+        }
+    }
+
     private fun runDarkFlow() {
         waitFor(90_000, "main screen in dark run") {
             hasText("Карти: завантажено · керувати") || hasText("Карту України не завантажено")

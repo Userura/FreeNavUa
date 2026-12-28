@@ -33,7 +33,7 @@ data class FilterResult(
  * and keeps the last good fix for simple dead reckoning.
  */
 class PositionFilter(
-    private val maxAccuracyM: Float = 150f,
+    private val maxAccuracyM: Float = LOW_ACCURACY_M,
     private val weakAccuracyM: Float = 60f,
     private val maxSpeedMps: Double = 55.0
 ) {
@@ -93,6 +93,8 @@ class PositionFilter(
     }
 
     companion object {
+        /** A fix worse than this is coarse (cell/Wi-Fi) and does not go through the jump filter. */
+        const val LOW_ACCURACY_M = 150f
         private const val EARTH_RADIUS_M = 6_371_000.0
 
         fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
