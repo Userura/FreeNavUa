@@ -63,6 +63,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val offline = OfflineManager(application)
     val mapsState: StateFlow<OfflineUiState> = offline.state
 
+    /** Last map camera (latitude, longitude, zoom): a rotation keeps the same map view. */
+    var savedCamera: Triple<Double, Double, Double>? = null
+
     @Volatile
     private var guide: RouteGuidance? = null
 

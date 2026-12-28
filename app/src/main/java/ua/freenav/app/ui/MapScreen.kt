@@ -221,9 +221,10 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val controller = remember { MapController(context) }
     val mapViewHolder = remember { mutableStateOf<MapView?>(null) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var follow by remember { mutableStateOf(true) }
+    // Saved across rotation (phone on a car holder): the same map view stays on screen.
+    var follow by rememberSaveable { mutableStateOf(true) }
     // True after the user sets the zoom by hand: following keeps that zoom.
-    var userZoom by remember { mutableStateOf(false) }
+    var userZoom by rememberSaveable { mutableStateOf(false) }
     var hasPermission by remember { mutableStateOf(viewModel.hasPermission()) }
     // Centers the map on the user and turns following back on.
     val centerOnMe: () -> Unit = {
@@ -364,9 +365,12 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             isAttributionEnabled = true
                             setAttributionMargins(12, 12, 12, 12)
                         }
+                        // After a rotation the map comes back to the same place and zoom.
+                        val cam = viewModel.savedCamera
+                            ?: Triple(UKRAINE_CENTER.latitude, UKRAINE_CENTER.longitude, 6.0)
                         m.cameraPosition = CameraPosition.Builder()
-                            .target(UKRAINE_CENTER)
-                            .zoom(6.0)
+                            .target(LatLng(cam.first, cam.second))
+                            .zoom(cam.third)
                             .build()
                         // Long press on the map sets the destination point.
                         m.addOnMapLongClickListener { latLng ->
@@ -374,8 +378,13 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             viewModel.setDestinationFromMap(latLng.latitude, latLng.longitude)
                             true
                         }
-                        // After each camera move load house numbers of the visible area.
+                        // After each camera move save the view and load house numbers of the visible area.
                         m.addOnCameraIdleListener {
+                            val idle = m.cameraPosition
+                            val target = idle?.target
+                            if (idle != null && target != null) {
+                                viewModel.savedCamera = Triple(target.latitude, target.longitude, idle.zoom.toDouble())
+                            }
                             val b = m.projection?.visibleRegion?.latLngBounds ?: return@addOnCameraIdleListener
                             viewModel.loadMapAddresses(
                                 b.latitudeSouth, b.longitudeWest,
