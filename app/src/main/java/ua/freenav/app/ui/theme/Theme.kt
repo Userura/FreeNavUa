@@ -125,10 +125,10 @@ private val ExpressiveTypography = Typography().let { base ->
 @Composable
 fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-/** Transparent glass: panels are almost clear, so the map shows through them. */
+/** Top panels over the map: dense glass, same as the bottom panel, so map names do not show through. */
 @Composable
 fun acrylicSurfaceColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.62f else 0.22f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.97f else 0.98f)
 
 /** Bottom panels over the map: denser glass, so route text does not mix with map labels. */
 @Composable

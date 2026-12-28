@@ -710,7 +710,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         .padding(top = 6.dp)
                         .fillMaxWidth(),
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.98f),
                     border = acrylicBorder(),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     tonalElevation = 0.dp
