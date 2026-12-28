@@ -1294,106 +1294,68 @@ private fun RoutePanel(
         return
     }
 
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Маршрут до: ${routeState.destinationName}",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onCancel) {
-                Text("Скасувати")
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    @Composable
+    fun optionCard(index: Int, modifier: Modifier) {
+        val option = routeState.options[index]
+        val selected = index == routeState.selectedIndex
+        Surface(
+            modifier = modifier
+                .clip(RoundedCornerShape(18.dp))
+                .clickable { onSelect(index) },
+            shape = RoundedCornerShape(18.dp),
+            color = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Режим вантажівки", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    "Без грунтовок, вага до 20 т, висота до 4 м",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
-                checked = routeState.truckMode,
-                onCheckedChange = onToggleTruck,
-                colors = glassSwitchColors()
-            )
-        }
-
-        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-        @Composable
-        fun optionCard(index: Int, modifier: Modifier) {
-            val option = routeState.options[index]
-            val selected = index == routeState.selectedIndex
-            Surface(
-                modifier = modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSelect(index) },
-                shape = RoundedCornerShape(18.dp),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                },
-                contentColor = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Варіант ${index + 1}" + if (selected) " · обрано" else "",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = RouteAdvisor.formatDuration(option.durationS),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = RouteAdvisor.formatDistance(option.distanceM),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (selected) "✓" else "Обрати",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                        text = "Варіант ${index + 1}" + if (selected) " · обрано" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = RouteAdvisor.formatDuration(option.durationS),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = RouteAdvisor.formatDistance(option.distanceM),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (selected) "✓" else "Обрати",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
             }
         }
+    }
 
+    @Composable
+    fun optionsBlock() {
         if (landscape) {
             // Landscape is low: the route options sit side by side and keep the panel short.
             Row(
@@ -1412,7 +1374,10 @@ private fun RoutePanel(
                 optionCard(index, Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         }
+    }
 
+    @Composable
+    fun infoBlock() {
         val selectedRoute = routeState.options.getOrNull(routeState.selectedIndex)
         if (selectedRoute != null && routeState.alertsChecked && routeState.alertsNote.isBlank()) {
             val hasAlerts = selectedRoute.alertRaions.isNotEmpty()
@@ -1436,7 +1401,6 @@ private fun RoutePanel(
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
-
         RouteAdvisor.advise(routeState.options, routeState.selectedIndex)?.let { advice ->
             Text(
                 text = advice.title,
@@ -1451,6 +1415,10 @@ private fun RoutePanel(
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
+    }
+
+    @Composable
+    fun startBlock() {
         Button(
             onClick = onStart,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
@@ -1461,7 +1429,79 @@ private fun RoutePanel(
         ) {
             Text("Почати навігацію")
         }
-        if (!landscape) {
+    }
+
+    Column {
+        if (landscape) {
+            // Landscape is low: the title, the truck switch and cancel share one
+            // row, so the start button stays visible without scrolling.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Маршрут до: ${routeState.destinationName}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("Вантажівка", style = MaterialTheme.typography.labelLarge)
+                Switch(
+                    checked = routeState.truckMode,
+                    onCheckedChange = onToggleTruck,
+                    colors = glassSwitchColors()
+                )
+                TextButton(onClick = onCancel) {
+                    Text("Скасувати")
+                }
+            }
+            optionsBlock()
+            infoBlock()
+            startBlock()
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Маршрут до: ${routeState.destinationName}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onCancel) {
+                    Text("Скасувати")
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Режим вантажівки", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Без грунтовок, вага до 20 т, висота до 4 м",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = routeState.truckMode,
+                    onCheckedChange = onToggleTruck,
+                    colors = glassSwitchColors()
+                )
+            }
+            optionsBlock()
+            infoBlock()
+            startBlock()
             Text(
                 text = "Довге натискання на карту — інша точка призначення.",
                 style = MaterialTheme.typography.bodySmall,

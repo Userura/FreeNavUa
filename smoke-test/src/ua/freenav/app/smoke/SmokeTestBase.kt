@@ -253,6 +253,9 @@ abstract class SmokeTestBase {
         // 6c. Landscape: the main screen (dashboard) keeps the map visible.
         inLandscape("dashboard") {
             waitFor(20_000, "dashboard in landscape") { hasText("Слідувати") && hasText("В центр") }
+            // The map view is rebuilt after the rotation: wait for its tiles.
+            runCatching { waitFor(60_000, "map tiles in landscape") { mapHasTiles() } }
+            Thread.sleep(1_500)
             capture("screen-landscape-dashboard.png")
         }
 
@@ -311,6 +314,8 @@ abstract class SmokeTestBase {
         // 9a. Landscape: route variants sit side by side, the panel stays low.
         inLandscape("route") {
             waitText("Почати навігацію", 30_000)
+            runCatching { waitFor(60_000, "map tiles in landscape (route)") { mapHasTiles() } }
+            Thread.sleep(1_500)
             capture("screen-landscape-route.png")
         }
         waitText("Почати навігацію", 30_000)
