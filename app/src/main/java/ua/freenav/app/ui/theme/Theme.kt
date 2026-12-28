@@ -130,10 +130,10 @@ fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.
 fun acrylicSurfaceColor(): Color =
     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.62f else 0.22f)
 
-/** Dialog cards: glass too, but denser, so text over the map stays easy to read. */
+/** Dialog cards: dense glass, so the controls under the dialog never show through the text. */
 @Composable
 fun acrylicDialogColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.90f else 0.78f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.95f else 0.96f)
 
 /** Thin light edge, like the border of Windows 11 acrylic panels. */
 @Composable
