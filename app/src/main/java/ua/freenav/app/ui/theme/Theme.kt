@@ -130,6 +130,11 @@ fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.
 fun acrylicSurfaceColor(): Color =
     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.62f else 0.22f)
 
+/** Bottom panels over the map: denser glass, so route text does not mix with map labels. */
+@Composable
+fun acrylicBottomPanelColor(): Color =
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.88f else 0.86f)
+
 /** Dialog cards: dense glass, so the controls under the dialog never show through the text. */
 @Composable
 fun acrylicDialogColor(): Color =

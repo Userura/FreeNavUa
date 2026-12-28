@@ -116,6 +116,7 @@ import ua.freenav.app.ui.theme.ThemeMode
 import androidx.compose.foundation.isSystemInDarkTheme
 import ua.freenav.app.ui.theme.acrylicBorder
 import ua.freenav.app.ui.theme.acrylicDialogColor
+import ua.freenav.app.ui.theme.acrylicBottomPanelColor
 import ua.freenav.app.ui.theme.acrylicSurfaceColor
 import ua.freenav.app.ui.theme.isDarkColors
 import ua.freenav.app.ui.theme.glassButtonBorder
@@ -755,7 +756,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 .padding(horizontal = 8.dp, vertical = 5.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            color = acrylicSurfaceColor(),
+            color = acrylicBottomPanelColor(),
             border = acrylicBorder(),
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp
