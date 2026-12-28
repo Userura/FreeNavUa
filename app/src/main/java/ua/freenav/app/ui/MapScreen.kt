@@ -850,12 +850,14 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         }
 
         // Windows 11 style map controls: zoom in, zoom out, my location.
+        // In landscape they sit in a row under the search bar, clear of the bottom panel.
         MapControls(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(if (landscape) Alignment.TopEnd else Alignment.CenterEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(end = 10.dp)
+                .padding(top = if (landscape) 84.dp else 0.dp, end = 10.dp)
                 .zIndex(1f),
+            horizontal = landscape,
             follow = follow,
             hasPosition = position != null,
             onZoomIn = {
@@ -2482,6 +2484,7 @@ private fun statusTitle(state: NavState): String = when (state.signal) {
 @Composable
 private fun MapControls(
     modifier: Modifier = Modifier,
+    horizontal: Boolean = false,
     follow: Boolean,
     hasPosition: Boolean,
     onZoomIn: () -> Unit,
@@ -2492,10 +2495,8 @@ private fun MapControls(
     val locateColor = if (dark) Color(0xFF64B5F6) else Color(0xFF1565C0)
     val zoomInColor = if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
     val zoomOutColor = if (dark) Color(0xFFFFB74D) else Color(0xFFD84315)
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    @Composable
+    fun buttons() {
         FluentMapButton(
             icon = R.drawable.ic_my_location,
             label = if (follow) "Слідувати за мною: увімкнено" else "До мого місця",
@@ -2519,6 +2520,11 @@ private fun MapControls(
             color = zoomOutColor,
             onClick = onZoomOut
         )
+    }
+    if (horizontal) {
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) { buttons() }
+    } else {
+        Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) { buttons() }
     }
 }
 
