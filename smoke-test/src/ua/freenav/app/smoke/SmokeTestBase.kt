@@ -223,12 +223,14 @@ abstract class SmokeTestBase {
         val searchingSeenAt = System.currentTimeMillis()
         Thread.sleep(8_000)
         capture("screen-gps-searching.png")
-        waitFor(150_000, "calm location status after 20 s without GPS fix") {
+        // No UI queries while waiting: on this emulator frames and accessibility
+        // updates are very slow, and polling every 0.5 s delays the new status.
+        Thread.sleep(32_000)
+        waitFor(60_000, "calm location status after 20 s without GPS fix") {
             hasText("Позицію не знайдено") &&
                 (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
         }
-        val calmAfterMs = System.currentTimeMillis() - searchingSeenAt
-        android.util.Log.i("FreeNavSmoke", "calm location status after ${calmAfterMs} ms")
+        android.util.Log.i("FreeNavSmoke", "calm location status after ${System.currentTimeMillis() - searchingSeenAt} ms")
         Thread.sleep(1_500)
         capture("screen-gps-timeout.png")
         // Real GPS and network are back; restart the app so it asks for them again.
