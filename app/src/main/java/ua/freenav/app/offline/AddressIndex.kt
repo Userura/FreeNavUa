@@ -262,9 +262,28 @@ class AddressIndex private constructor(
             return if (words.isEmpty()) norm else words.joinToString(" ")
         }
 
+        /**
+         * Maps the index file into memory instead of reading it into the heap:
+         * the 28 MB file then takes no Java heap, which routing needs.
+         */
+        fun load(file: java.io.File): AddressIndex {
+            val raf = java.io.RandomAccessFile(file, "r")
+            try {
+                val mapped = raf.channel.map(
+                    java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, raf.length()
+                )
+                return load(mapped.order(ByteOrder.LITTLE_ENDIAN))
+            } finally {
+                raf.close()
+            }
+        }
+
         fun load(stream: InputStream): AddressIndex {
             val bytes = BufferedInputStream(stream).use { it.readBytes() }
-            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            return load(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN))
+        }
+
+        private fun load(buf: ByteBuffer): AddressIndex {
             val magic = ByteArray(8)
             buf.get(magic)
             if (String(magic, Charsets.ISO_8859_1) != MAGIC) {

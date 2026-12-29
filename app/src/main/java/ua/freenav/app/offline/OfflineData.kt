@@ -45,7 +45,7 @@ object OfflineData {
             emptyList()
         }
         val addresses = if (hasAddresses(context)) {
-            file(context, ADDRESSES_FILE).inputStream().use { AddressIndex.load(it) }
+            AddressIndex.load(file(context, ADDRESSES_FILE))
         } else {
             null
         }

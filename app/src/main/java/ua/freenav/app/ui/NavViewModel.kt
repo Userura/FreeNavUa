@@ -151,14 +151,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         offline.onFilesChanged = {
             searchEngine = null
             router = null
-            preloadSearch()
         }
         viewModelScope.launch {
             offline.refreshLocal()
             offline.checkUpdates()
         }
-        // Load the search index in the background, so the first search is instant.
-        preloadSearch()
         // Commands from the car screen (Android Auto).
         CarNavBridge.onStartNavigation = { startNavigation() }
         CarNavBridge.onStopNavigation = { stopNavigation() }
@@ -280,14 +277,6 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Exception) {
                 // Suggestions are optional; the main search shows data errors.
             }
-        }
-    }
-
-    /** Starts loading the search index in the background when the data is on the phone. */
-    private fun preloadSearch() {
-        if (!OfflineData.hasSearch(app)) return
-        viewModelScope.launch {
-            runCatching { ensureSearchEngine() }
         }
     }
 

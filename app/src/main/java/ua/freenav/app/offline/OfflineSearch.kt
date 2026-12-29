@@ -36,7 +36,14 @@ class OfflineSearch(
     // search never splits and joins names again.
     private val placeNorms: List<String> = places.map { normalize(it.name) }
     private val streetNorms: List<String> = streets.map { normalize(it.name) }
-    private val streetCores: List<String> = streetNorms.map { AddressIndex.coreStreet(it) }
+    // Equal cores ("шевченка" in many towns) share one string: less memory on the phone.
+    private val streetCores: List<String> = run {
+        val pool = HashMap<String, String>(1 shl 17)
+        streetNorms.map { n ->
+            val core = AddressIndex.coreStreet(n)
+            pool.getOrPut(core) { core }
+        }
+    }
     private val poiNorms: List<String> = pois.map { normalize(it.name) }
 
     /** Search results plus a short note from the local assistant. */
