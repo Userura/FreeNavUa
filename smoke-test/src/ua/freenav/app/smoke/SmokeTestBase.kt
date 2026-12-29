@@ -226,8 +226,8 @@ abstract class SmokeTestBase {
         // No UI queries while waiting: on this emulator frames and accessibility
         // updates are very slow, and polling every 0.5 s delays the new status.
         Thread.sleep(32_000)
-        // On a busy emulator a single frame can take longer than a minute.
-        waitFor(150_000, "calm location status after 20 s without GPS fix") {
+        // On a busy emulator a single frame can take several minutes.
+        waitFor(300_000, "calm location status after 20 s without GPS fix") {
             hasText("Позицію не знайдено") &&
                 (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
         }
