@@ -21,6 +21,15 @@ adb shell dumpsys package ua.freenav.app | grep -E "versionName|versionCode|debu
 adb shell pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION
 adb shell pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION
 
+# The app does not use Google Play services. On this software-GPU emulator its
+# background sync starts during the tests, loads the CPU and stalls UI frames
+# for minutes. Disable it and hide system error dialogs for a stable run.
+adb shell settings put global hide_error_dialogs 1
+adb shell pm disable-user --user 0 com.google.android.gms || true
+adb shell am force-stop com.google.android.gms || true
+# Precompile the app so the test run does not spend frames on JIT work.
+timeout 300 adb shell cmd package compile -m speed -f ua.freenav.app || true
+
 echo "== plain launch of the release app =="
 adb logcat -c
 timeout 180 adb shell am start -W -n ua.freenav.app/.MainActivity
