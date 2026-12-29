@@ -1448,6 +1448,7 @@ private fun RoutePanel(
                     modifier = Modifier.weight(1f)
                 )
                 Text("Вантажівка", style = MaterialTheme.typography.labelLarge)
+                Spacer(modifier = Modifier.width(4.dp))
                 Switch(
                     checked = routeState.truckMode,
                     onCheckedChange = onToggleTruck,

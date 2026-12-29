@@ -241,16 +241,7 @@ abstract class SmokeTestBase {
         }
         capture("screen-map.png")
 
-        // 6b. Zoom out to the whole country: only Ukraine is visible now
-        // (a mask hides the neighbouring countries).
-        repeat(5) {
-            pinch(cx = device.displayWidth / 2, cy = device.displayHeight * 45 / 100, from = 380f, to = 60f)
-            Thread.sleep(1_500)
-        }
-        Thread.sleep(2_500)
-        capture("screen-map-ukraine.png")
-
-        // 6c. Landscape: the main screen (dashboard) keeps the map visible.
+        // 6b. Landscape: the main screen (dashboard) keeps the map visible.
         inLandscape("dashboard") {
             waitFor(20_000, "dashboard in landscape") { hasText("Слідувати") && hasText("В центр") }
             // The map view is rebuilt after the rotation: wait for its tiles.
@@ -258,6 +249,15 @@ abstract class SmokeTestBase {
             Thread.sleep(1_500)
             capture("screen-landscape-dashboard.png")
         }
+
+        // 6c. Zoom out to the whole country: only Ukraine is visible now
+        // (a mask hides the neighbouring countries).
+        repeat(5) {
+            pinch(cx = device.displayWidth / 2, cy = device.displayHeight * 45 / 100, from = 380f, to = 60f)
+            Thread.sleep(1_500)
+        }
+        Thread.sleep(2_500)
+        capture("screen-map-ukraine.png")
 
         // 7. Offline address search from the downloaded file.
         enterSearchText("Київ")
