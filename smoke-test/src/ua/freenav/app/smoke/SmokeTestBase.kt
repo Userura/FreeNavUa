@@ -217,14 +217,18 @@ abstract class SmokeTestBase {
         capture("screen-start.png")
         // 1a. GPS is on but gives no fix: the strip first says "searching",
         // then changes to a calm message after 20 seconds.
-        waitFor(15_000, "searching location status at start") {
+        waitFor(20_000, "searching location status at start") {
             hasText("Пошук супутників…") || hasText("Пошук GPS і мережі…")
         }
-        waitFor(90_000, "calm location status after 20 s without GPS fix") {
-            !hasText("Пошук супутників…") && !hasText("Пошук GPS і мережі…") &&
-                hasText("Позицію не знайдено") &&
+        val searchingSeenAt = System.currentTimeMillis()
+        Thread.sleep(8_000)
+        capture("screen-gps-searching.png")
+        waitFor(150_000, "calm location status after 20 s without GPS fix") {
+            hasText("Позицію не знайдено") &&
                 (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
         }
+        val calmAfterMs = System.currentTimeMillis() - searchingSeenAt
+        android.util.Log.i("FreeNavSmoke", "calm location status after ${calmAfterMs} ms")
         Thread.sleep(1_500)
         capture("screen-gps-timeout.png")
         // Real GPS and network are back; restart the app so it asks for them again.

@@ -15,6 +15,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +77,7 @@ class LocationEngine(private val context: Context) {
             if (cur.signal == SignalStatus.SEARCHING && cur.position == null && cur.locationEnabled) {
                 val waitedMs = System.currentTimeMillis() - searchStartedAt
                 val timedOut = cur.searchTimedOut || waitedMs >= GPS_SEARCH_HINT_MS
+                Log.i("FreeNavLoc", "gnss sats=$satellites waited=$waitedMs timedOut=$timedOut")
                 val note = when {
                     timedOut -> timeoutNote(true)
                     satellites > 0 -> "Супутники: $satellites · шукаю сигнал"
@@ -95,6 +97,7 @@ class LocationEngine(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun start() {
         if (started) return
+        Log.i("FreeNavLoc", "start")
         started = true
         sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let { sensor ->
             sensorManager.registerListener(rotationListener, sensor, SensorManager.SENSOR_DELAY_GAME)
@@ -107,6 +110,7 @@ class LocationEngine(private val context: Context) {
     /** Re-checks the system location switch after the user returns from Settings. */
     fun refresh() {
         if (!started) return
+        Log.i("FreeNavLoc", "refresh")
         applyLocationSettings()
     }
 
@@ -119,6 +123,7 @@ class LocationEngine(private val context: Context) {
 
     fun stop() {
         if (!started) return
+        Log.i("FreeNavLoc", "stop")
         started = false
         handler.removeCallbacks(sensorTick)
         stopLocationUpdates()
@@ -160,6 +165,7 @@ class LocationEngine(private val context: Context) {
 
         val key = "$enabled|$gps|$network|$fused|$passive|$fine|$fastUpdates"
         if (key != providersKey) {
+            Log.i("FreeNavLoc", "new key $key")
             stopLocationUpdates()
             providersKey = key
             if (enabled) {
@@ -210,6 +216,7 @@ class LocationEngine(private val context: Context) {
         if (cur.searchTimedOut || cur.signal != SignalStatus.SEARCHING) return
         if (cur.position != null || !cur.locationEnabled || searchStartedAt <= 0L) return
         if (System.currentTimeMillis() - searchStartedAt < GPS_SEARCH_HINT_MS) return
+        Log.i("FreeNavLoc", "timeout waited=${System.currentTimeMillis() - searchStartedAt} ms")
         _state.value = cur.copy(searchTimedOut = true, note = timeoutNote(cur.gpsEnabled))
     }
 
@@ -228,6 +235,7 @@ class LocationEngine(private val context: Context) {
         passive: Boolean
     ) {
         searchStartedAt = System.currentTimeMillis()
+        Log.i("FreeNavLoc", "requestProviders t=$searchStartedAt fast=$fastUpdates gps=$gps net=$network fused=$fused passive=$passive fine=$fine")
         // Navigation gets a fix every second; on the map updates arrive slower
         // to save battery. GPS is the main source and the fused provider is used
         // only when GPS is off, so the chip is not asked by two providers at once.
