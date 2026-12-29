@@ -235,9 +235,12 @@ abstract class SmokeTestBase {
         Thread.sleep(1_500)
         capture("screen-gps-timeout.png")
         // Real GPS and network are back; restart the app so it asks for them again.
-        restoreRealLocationProviders()
+        // Stop the app first: its GNSS status callback must be gone before the
+        // test providers are removed, or the system location service can hang.
         shellOut("am force-stop ua.freenav.app")
         Thread.sleep(2_000)
+        restoreRealLocationProviders()
+        Thread.sleep(3_000)
         shellOut("am start -W -n ua.freenav.app/.MainActivity")
         waitText("Карту України не завантажено", 60_000)
         // Turn "follow" off: the emulator GPS position is not in Ukraine,
