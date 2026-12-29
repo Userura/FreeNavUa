@@ -15,7 +15,6 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -211,7 +210,6 @@ class LocationEngine(private val context: Context) {
         if (cur.searchTimedOut || cur.signal != SignalStatus.SEARCHING) return
         if (cur.position != null || !cur.locationEnabled || searchStartedAt <= 0L) return
         if (System.currentTimeMillis() - searchStartedAt < GPS_SEARCH_HINT_MS) return
-        Log.i("FreeNavLoc", "search timeout after ${System.currentTimeMillis() - searchStartedAt} ms")
         _state.value = cur.copy(searchTimedOut = true, note = timeoutNote(cur.gpsEnabled))
     }
 
