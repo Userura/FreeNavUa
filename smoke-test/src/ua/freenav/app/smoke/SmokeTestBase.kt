@@ -36,6 +36,9 @@ abstract class SmokeTestBase {
         // activity in the already instrumented process.
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
+        // Silent test providers replace GPS and network: both stay on but send
+        // no fix, so the first screen shows the "no GPS fix" status.
+        enableSilentLocationProviders()
         shellOut("am start -W -n ua.freenav.app/.MainActivity")
         try {
             runFlow()
@@ -43,6 +46,8 @@ abstract class SmokeTestBase {
             // The activity is still open here, so the screenshot shows the real state.
             capture("screen-fail.png")
             throw e
+        } finally {
+            restoreRealLocationProviders()
         }
     }
 
@@ -210,6 +215,24 @@ abstract class SmokeTestBase {
         // 1. Main screen. A clean install has no map yet.
         waitText("Карту України не завантажено", 60_000)
         capture("screen-start.png")
+        // 1a. GPS is on but gives no fix: the strip first says "searching",
+        // then changes to a calm message after 20 seconds.
+        waitFor(15_000, "searching location status at start") {
+            hasText("Пошук супутників…") || hasText("Пошук GPS і мережі…")
+        }
+        waitFor(90_000, "calm location status after 20 s without GPS fix") {
+            !hasText("Пошук супутників…") && !hasText("Пошук GPS і мережі…") &&
+                hasText("Позицію не знайдено") &&
+                (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
+        }
+        Thread.sleep(1_500)
+        capture("screen-gps-timeout.png")
+        // Real GPS and network are back; restart the app so it asks for them again.
+        restoreRealLocationProviders()
+        shellOut("am force-stop ua.freenav.app")
+        Thread.sleep(2_000)
+        shellOut("am start -W -n ua.freenav.app/.MainActivity")
+        waitText("Карту України не завантажено", 60_000)
         // Turn "follow" off: the emulator GPS position is not in Ukraine,
         // and the map must stay over Ukraine to show its tiles.
         clickText("Слідувати: увімк.")
@@ -378,6 +401,27 @@ abstract class SmokeTestBase {
             }
             capture("screen-landscape.png")
         }
+    }
+
+    /**
+     * Replaces the GPS and network providers with test providers that stay on
+     * but never send a fix, so the app waits for a position like indoors.
+     */
+    private fun enableSilentLocationProviders() {
+        shellOut("appops set com.android.shell android:mock_location allow")
+        for (name in listOf("gps", "network")) {
+            shellOut("cmd location providers add-test-provider $name")
+            shellOut("cmd location providers set-test-provider-enabled $name true")
+        }
+    }
+
+    /** Removes the silent test providers, so real GPS and network work again. */
+    private fun restoreRealLocationProviders() {
+        for (name in listOf("gps", "network")) {
+            runCatching { shellOut("cmd location providers set-test-provider-enabled $name false") }
+            runCatching { shellOut("cmd location providers remove-test-provider $name") }
+        }
+        runCatching { shellOut("appops set com.android.shell android:mock_location default") }
     }
 
     /** Turns the emulator to landscape, runs [block], then returns to portrait. */
