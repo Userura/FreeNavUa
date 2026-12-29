@@ -224,13 +224,19 @@ abstract class SmokeTestBase {
         Thread.sleep(8_000)
         capture("screen-gps-searching.png")
         // No UI queries while waiting: on this emulator frames and accessibility
-        // updates are very slow, and polling every 0.5 s delays the new status.
+        // updates are very slow, and constant polling stalls the new status.
+        // So check rarely, with long quiet pauses for the app to draw a frame.
         Thread.sleep(32_000)
-        // On a busy emulator a single frame can take several minutes.
-        waitFor(300_000, "calm location status after 20 s without GPS fix") {
-            hasText("Позицію не знайдено") &&
-                (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
+        val calmEnd = System.currentTimeMillis() + 360_000
+        var calm = false
+        while (!calm && System.currentTimeMillis() < calmEnd) {
+            Thread.sleep(45_000)
+            calm = runCatching {
+                hasText("Позицію не знайдено") &&
+                    (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
+            }.getOrDefault(false)
         }
+        assertTrue("Timeout waiting for: calm location status after 20 s without GPS fix", calm)
         android.util.Log.i("FreeNavSmoke", "calm location status after ${System.currentTimeMillis() - searchingSeenAt} ms")
         Thread.sleep(1_500)
         capture("screen-gps-timeout.png")
