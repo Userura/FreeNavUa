@@ -27,6 +27,10 @@ adb shell pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION
 adb shell settings put global hide_error_dialogs 1
 adb shell pm disable-user --user 0 com.google.android.gms || true
 adb shell am force-stop com.google.android.gms || true
+# Without Play services the "Settings Services" app posts an "Enable Google Play
+# services" popup over the app; turn it off and block heads-up notifications.
+adb shell pm disable-user --user 0 com.google.android.settings.intelligence || true
+adb shell settings put global heads_up_notifications_enabled 0
 # Precompile the app so the test run does not spend frames on JIT work.
 timeout 300 adb shell cmd package compile -m speed -f ua.freenav.app || true
 
