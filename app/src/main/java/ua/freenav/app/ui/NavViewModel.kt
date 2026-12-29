@@ -151,11 +151,14 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         offline.onFilesChanged = {
             searchEngine = null
             router = null
+            preloadSearch()
         }
         viewModelScope.launch {
             offline.refreshLocal()
             offline.checkUpdates()
         }
+        // Load the search index in the background, so the first search is instant.
+        preloadSearch()
         // Commands from the car screen (Android Auto).
         CarNavBridge.onStartNavigation = { startNavigation() }
         CarNavBridge.onStopNavigation = { stopNavigation() }
@@ -263,7 +266,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             delay(220)
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    ensureSearchEngine().suggest(q, 7, _position.value)
+                    ensureSearchEngine().suggest(q, 7, _position.value) {
+                        if (!isActive) throw CancellationException("search cancelled")
+                        false
+                    }
                 }
                 val cur = _routeState.value
                 if (cur.query.trim() == q && !cur.searching && cur.searchResults.isEmpty()) {
@@ -274,6 +280,14 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             } catch (_: Exception) {
                 // Suggestions are optional; the main search shows data errors.
             }
+        }
+    }
+
+    /** Starts loading the search index in the background when the data is on the phone. */
+    private fun preloadSearch() {
+        if (!OfflineData.hasSearch(app)) return
+        viewModelScope.launch {
+            runCatching { ensureSearchEngine() }
         }
     }
 
@@ -339,7 +353,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         searchJob = viewModelScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
-                    ensureSearchEngine().searchSmart(query, 6, _position.value)
+                    ensureSearchEngine().searchSmart(query, 6, _position.value) {
+                        if (!isActive) throw CancellationException("search cancelled")
+                        false
+                    }
                 }
                 // The user may have typed a new query while this search was running.
                 val cur = _routeState.value
@@ -593,6 +610,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             allHazards ?: emptyList()
         )
         ensurePrompter()
+        engine.setFastUpdates(true)
         tracker = if (_tripLogEnabled.value) TripTracker(System.currentTimeMillis()) else null
         _routeState.value = rs.copy(
             navigating = true,
@@ -607,6 +625,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         finishTrip()
         guide = null
         prompter.stop()
+        engine.setFastUpdates(false)
         clearManualShift()
         stopAlertPolling()
         _position.value = effectivePosition(engine.state.value)

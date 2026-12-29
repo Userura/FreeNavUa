@@ -32,8 +32,11 @@ class OfflineSearch(
     data class Poi(val name: String, val lat: Double, val lon: Double, val category: Int)
 
     // Normalized names are computed once: a search scans every place, street and POI.
+    // Street cores ("вулиця Хрещатик" -> "хрещатик") are also kept ready, so a
+    // search never splits and joins names again.
     private val placeNorms: List<String> = places.map { normalize(it.name) }
     private val streetNorms: List<String> = streets.map { normalize(it.name) }
+    private val streetCores: List<String> = streetNorms.map { AddressIndex.coreStreet(it) }
     private val poiNorms: List<String> = pois.map { normalize(it.name) }
 
     /** Search results plus a short note from the local assistant. */
@@ -57,8 +60,16 @@ class OfflineSearch(
      * Full search with the local assistant: house addresses first when the query
      * has a house number, then settlements, streets and places of interest.
      * [origin] lets "біля мене" / "поруч" requests sort results by distance.
+     * [cancelled] is checked inside the long scans, so a new keystroke stops the
+     * old search at once instead of leaving it to finish in the background.
      */
-    fun searchSmart(query: String, limit: Int = 6, origin: GeoPoint? = null): Outcome {
+    fun searchSmart(
+        query: String,
+        limit: Int = 6,
+        origin: GeoPoint? = null,
+        allowFuzzy: Boolean = true,
+        cancelled: () -> Boolean = { false }
+    ): Outcome {
         val analysis = LocalAi.analyze(query)
         val prepared = LocalAi.prepare(analysis.cleaned)
         val q = normalize(prepared)
@@ -67,7 +78,10 @@ class OfflineSearch(
         val hits = ArrayList<Scored>(24)
 
         // 1. Exact house addresses ("Київ Хрещатик 22", "Шевченка 10 Львів").
-        if (addresses != null) hits.addAll(searchAddresses(q, limit))
+        if (addresses != null) {
+            hits.addAll(searchAddresses(q, limit, cancelled))
+            if (cancelled()) return Outcome(emptyList())
+        }
 
         // 2. Places of one category, for requests like "аптека", "поїхати поїсти", "бензин біля мене".
         val category = analysis.category
@@ -85,6 +99,7 @@ class OfflineSearch(
                 if (placeHint == null) restVariants = variantList(rest)
             }
             for (i in pois.indices) {
+                if ((i and 4095) == 0 && cancelled()) return Outcome(emptyList())
                 val p = pois[i]
                 if (p.category != category) continue
                 val normName = poiNorms[i]
@@ -117,11 +132,13 @@ class OfflineSearch(
         // tolerance: it is fast and finds almost every request. The fuzzy pass runs
         // only when nothing matched, so a search does not scan all places twice.
         val coreVariants = variants.map { AddressIndex.coreStreet(it) }.distinct()
-        fun collectNames(allowFuzzy: Boolean) {
+        var stopped = false
+        fun collectNames(fuzzyPass: Boolean) {
             if (categoryOnly) return
             for (i in places.indices) {
+                if ((i and 2047) == 0 && cancelled()) { stopped = true; return }
                 val p = places[i]
-                val m = matchName(placeNorms[i], variants, allowFuzzy)
+                val m = matchName(placeNorms[i], variants, fuzzyPass)
                 if (m.score <= 0) continue
                 val bonus = when (p.rank) {
                     0 -> 70.0
@@ -138,8 +155,9 @@ class OfflineSearch(
                 )
             }
             for (i in streets.indices) {
+                if ((i and 2047) == 0 && cancelled()) { stopped = true; return }
                 val st = streets[i]
-                val m = matchStreet(streetNorms[i], variants, coreVariants, allowFuzzy)
+                val m = matchStreet(streetNorms[i], streetCores[i], variants, coreVariants, fuzzyPass)
                 if (m.score <= 0) continue
                 hits.add(
                     Scored(
@@ -151,8 +169,9 @@ class OfflineSearch(
             }
             if (category == null) {
                 for (i in pois.indices) {
+                    if ((i and 2047) == 0 && cancelled()) { stopped = true; return }
                     val p = pois[i]
-                    var m = matchName(poiNorms[i], variants, allowFuzzy)
+                    var m = matchName(poiNorms[i], variants, fuzzyPass)
                     // A category word like "аптека" or "АЗС" finds all places of that kind.
                     if (m.score <= 0) {
                         val label = normalize(categoryName(p.category))
@@ -173,8 +192,9 @@ class OfflineSearch(
         if (hits.none { it.score >= 400.0 }) {
             collectNames(false)
             // The non-fuzzy pass returns either nothing or a strong match (score 400+).
-            if (hits.none { it.score >= 400.0 }) collectNames(true)
+            if (!stopped && allowFuzzy && hits.none { it.score >= 400.0 }) collectNames(true)
         }
+        if (stopped || cancelled()) return Outcome(emptyList())
 
         if (hits.isEmpty()) return Outcome(emptyList())
 
@@ -226,14 +246,21 @@ class OfflineSearch(
     }
 
     /** Autocomplete suggestions: streets/addresses in a typed city or matching names. */
-    fun suggest(query: String, limit: Int = 7, origin: GeoPoint? = null): Outcome {
+    fun suggest(
+        query: String,
+        limit: Int = 7,
+        origin: GeoPoint? = null,
+        allowFuzzy: Boolean = true,
+        cancelled: () -> Boolean = { false }
+    ): Outcome {
         val analysis = LocalAi.analyze(query)
         val prepared = LocalAi.prepare(analysis.cleaned)
         val q = normalize(prepared)
         if (q.length < 2) return Outcome(emptyList())
-        val addr = suggestAddresses(prepared, q, limit)
+        val addr = suggestAddresses(prepared, q, limit, cancelled)
+        if (cancelled()) return Outcome(emptyList())
         if (addr.isNotEmpty()) return Outcome(addr, analysis.note)
-        return searchSmart(query, limit, origin)
+        return searchSmart(query, limit, origin, allowFuzzy, cancelled)
     }
 
     /** House numbers of the visible map area for labels on the map. */
@@ -245,7 +272,7 @@ class OfflineSearch(
     private val houseRe = Regex("^\\d+[а-яa-z]?([/\\-]\\d+[а-яa-z]?)?$")
     private val housePrefixRe = Regex("^\\d+[а-яa-z]?([/\\-]\\d*[а-яa-z]?)?$")
 
-    private fun searchAddresses(q: String, limit: Int): List<Scored> {
+    private fun searchAddresses(q: String, limit: Int, cancelled: () -> Boolean = { false }): List<Scored> {
         val index = addresses ?: return emptyList()
         val tokens = q.split(' ').filter { it.isNotEmpty() }
         if (tokens.size < 2) return emptyList()
@@ -265,12 +292,14 @@ class OfflineSearch(
 
         val streetMatches = ArrayList<Pair<Int, Double>>()
         for (i in index.streetCores.indices) {
+            if ((i and 1023) == 0 && cancelled()) return emptyList()
             val m = matchName(index.streetCores[i], streetVariants, false)
             if (m.score > 0) streetMatches.add(i to m.score)
         }
         // Typo tolerance only when the street name is written with a mistake.
         if (streetMatches.isEmpty()) {
             for (i in index.streetCores.indices) {
+                if ((i and 1023) == 0 && cancelled()) return emptyList()
                 val m = matchName(index.streetCores[i], streetVariants, true)
                 if (m.score > 0) streetMatches.add(i to m.score)
             }
@@ -305,7 +334,7 @@ class OfflineSearch(
         return out
     }
 
-    private fun suggestAddresses(prepared: String, q: String, limit: Int): List<PlaceResult> {
+    private fun suggestAddresses(prepared: String, q: String, limit: Int, cancelled: () -> Boolean = { false }): List<PlaceResult> {
         val index = addresses ?: return emptyList()
         val tokens = q.split(' ').filter { it.isNotEmpty() }
         if (tokens.size < 2) return emptyList()
@@ -323,7 +352,10 @@ class OfflineSearch(
         val streetVariants = variantList(streetQ).map { coreAddressStreet(it) }.distinct().let { (listOf(coreQ) + it).distinct() }
 
         val scored = ArrayList<Pair<Int, Double>>()
-        for (st in index.streetsInSettlement(sid)) {
+        val streetsHere = index.streetsInSettlement(sid)
+        for (k in streetsHere.indices) {
+            if ((k and 255) == 0 && cancelled()) return emptyList()
+            val st = streetsHere[k]
             val m = matchName(index.streetCores[st], streetVariants)
             if (m.score > 0) scored.add(st to m.score)
         }
@@ -412,11 +444,11 @@ class OfflineSearch(
 
     private fun matchStreet(
         name: String,
+        coreName: String,
         variants: List<String>,
         coreVariants: List<String>,
         fuzzy: Boolean
     ): Match {
-        val coreName = AddressIndex.coreStreet(name)
         val full = matchName(name, variants, fuzzy)
         val core = matchName(coreName, coreVariants, fuzzy)
         return if (core.score > full.score) core else full
@@ -435,39 +467,78 @@ class OfflineSearch(
     private fun baseMatch(name: String, q: String, fuzzy: Boolean = true): Match {
         if (q.isEmpty()) return Match(0.0, "")
         if (name == q) return Match(1000.0, "")
-        if (name.startsWith(q)) return Match(800.0, "")
-        val words = name.split(' ').filter { it.isNotEmpty() }
-        val tokens = q.split(' ').filter { it.isNotEmpty() }
-        if (words.any { it.startsWith(q) && q.length >= 2 }) return Match(650.0, "")
-        if (q.length >= 3 && name.contains(q)) return Match(450.0, "")
-        if (tokens.size > 1 && tokens.all { t -> words.any { it.startsWith(t) && t.length >= 2 } }) {
-            return Match(400.0, "")
-        }
-        if (!fuzzy) return Match(0.0, "")
-        // Typo-tolerant match: one wrong letter for words of 4+ letters, two for 9+.
-        var worst = 0
-        for (t in tokens) {
-            if (t.length < 3) {
-                worst = 99
-                break
+        if (q.indexOf(' ') < 0) {
+            // One word: every non-fuzzy match contains the query, so one scan of
+            // the name answers it. Nothing is split or allocated.
+            if (name.indexOf(q) < 0) {
+                return if (fuzzy) fuzzyMatch(name, q) else Match(0.0, "")
             }
+            if (name.startsWith(q)) return Match(800.0, "")
+            if (q.length >= 2 && startsAnyWord(name, q)) return Match(650.0, "")
+            if (q.length >= 3) return Match(450.0, "")
+            return if (fuzzy) fuzzyMatch(name, q) else Match(0.0, "")
+        }
+        if (name.startsWith(q)) return Match(800.0, "")
+        if (q.length >= 3 && name.contains(q)) return Match(450.0, "")
+        val tokens = q.split(' ')
+        var all = tokens.size > 1
+        if (all) {
+            for (t in tokens) {
+                if (t.length < 2 || !startsAnyWord(name, t)) {
+                    all = false
+                    break
+                }
+            }
+        }
+        if (all) return Match(400.0, "")
+        if (!fuzzy) return Match(0.0, "")
+        return fuzzyMatch(name, q)
+    }
+
+    /** True when some word of [name] starts with [q] (q has no spaces). */
+    private fun startsAnyWord(name: String, q: String): Boolean {
+        if (q.isEmpty()) return false
+        var start = 0
+        while (start < name.length) {
+            if (name.startsWith(q, start)) return true
+            val sp = name.indexOf(' ', start)
+            if (sp < 0) return false
+            start = sp + 1
+        }
+        return false
+    }
+
+    /**
+     * Typo-tolerant match: one wrong letter for words of 4+ letters, two for 9+.
+     * Words of the name are read by their positions, without splitting the name.
+     */
+    private fun fuzzyMatch(name: String, q: String): Match {
+        val tokens = q.split(' ')
+        if (tokens.isEmpty()) return Match(0.0, "")
+        var worst = 0
+        val n = name.length
+        for (t in tokens) {
+            val tl = t.length
+            if (tl < 3) return Match(0.0, "")
+            val limit = if (tl >= 9) 2 else if (tl >= 4) 1 else 0
             var d = Int.MAX_VALUE
-            for (w in words) {
-                if (w.startsWith(t)) {
+            var ws = 0
+            while (ws < n) {
+                var we = name.indexOf(' ', ws)
+                if (we < 0) we = n
+                val wl = we - ws
+                if (wl >= tl && name.startsWith(t, ws)) {
                     d = 0
                     break
                 }
-                val limit = if (t.length >= 9) 2 else if (t.length >= 4) 1 else 0
-                if (limit > 0 && kotlin.math.abs(w.length - t.length) <= limit) {
-                    val e = LocalAi.editDistance(t, w, limit)
+                if (limit > 0 && kotlin.math.abs(wl - tl) <= limit) {
+                    val e = LocalAi.editDistance(t, name.substring(ws, we), limit)
                     // editDistance returns max + 1 when the limit is exceeded.
                     if (e <= limit && e < d) d = e
                 }
+                ws = we + 1
             }
-            if (d == Int.MAX_VALUE) {
-                worst = 99
-                break
-            }
+            if (d == Int.MAX_VALUE) return Match(0.0, "")
             if (d > worst) worst = d
         }
         if (worst in 1..2) return Match(330.0 - worst * 70.0, name)
@@ -582,15 +653,28 @@ class OfflineSearch(
         }
         private fun readFloatLE(input: DataInputStream): Float = Float.fromBits(readIntLE(input))
 
+        /**
+         * Lowercase text with single spaces between words, no punctuation.
+         * It is a plain character loop: loading names avoids regular expressions,
+         * so the search index is ready in a moment.
+         */
         fun normalize(text: String): String {
-            return text.lowercase(Locale.ROOT)
-                .replace('’', ' ').replace('ʼ', ' ').replace('\'', ' ')
-                .replace('`', ' ')
-                .replace('ё', 'е')
-                .replace('ґ', 'г')
-                .replace(Regex("[\\p{P}\\p{S}]+"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
+            val sb = StringBuilder(text.length)
+            var space = false
+            for (raw in text) {
+                var ch = raw.lowercaseChar()
+                if (ch == 'ё') ch = 'е'
+                if (ch == 'ґ') ch = 'г'
+                if (ch == '’' || ch == 'ʼ' || ch == '\'' || ch == '`') ch = ' '
+                if (ch.isLetterOrDigit()) {
+                    if (space && sb.isNotEmpty()) sb.append(' ')
+                    space = false
+                    sb.append(ch)
+                } else {
+                    space = true
+                }
+            }
+            return sb.toString()
         }
     }
 }

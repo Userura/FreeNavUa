@@ -2523,7 +2523,11 @@ private fun sourceLabel(provider: String): String = when {
 private fun statusTitle(state: NavState): String = when (state.signal) {
     SignalStatus.NO_PERMISSION -> "Немає дозволу на геолокацію"
     SignalStatus.LOCATION_OFF -> "Геолокація вимкнена"
-    SignalStatus.SEARCHING -> if (state.gpsEnabled) "Пошук супутників…" else "GPS вимкнено · пошук мережі…"
+    SignalStatus.SEARCHING -> when {
+        state.searchTimedOut -> "Позицію не знайдено"
+        state.gpsEnabled -> "Пошук супутників…"
+        else -> "GPS вимкнено · пошук мережі…"
+    }
     SignalStatus.GOOD -> "${sourceLabel(state.provider)}: добрий сигнал · ±${state.accuracyM.toInt()} м"
     SignalStatus.WEAK -> "${sourceLabel(state.provider)}: слабкий сигнал · ±${state.accuracyM.toInt()} м"
     SignalStatus.REJECTED -> "Сигнал відхилено"

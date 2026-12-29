@@ -11,6 +11,8 @@ data class NavState(
     val headingDeg: Float = 0f,
     val hasHeading: Boolean = false,
     val signal: SignalStatus = SignalStatus.SEARCHING,
+    /** No fix came for a long time: the UI stops saying "searching" every second. */
+    val searchTimedOut: Boolean = false,
     val note: String = "",
     val provider: String = "",
     val isPredicted: Boolean = false,

@@ -44,6 +44,9 @@ class LocationEngine(private val context: Context) {
     private var lastGoodFixAt = 0L
     private var providersKey = ""
     private var satellites = 0
+    /** Navigation needs a fix every second; on the map slower updates save battery. */
+    private var fastUpdates = false
+    private var searchStartedAt = 0L
     private val handler = Handler(Looper.getMainLooper())
 
     /** Keeps the position moving with the compass when GPS fixes stop arriving. */
@@ -51,6 +54,7 @@ class LocationEngine(private val context: Context) {
         override fun run() {
             if (!started) return
             predictFromSensors()
+            checkSearchTimeout()
             handler.postDelayed(this, 1_000L)
         }
     }
@@ -70,9 +74,14 @@ class LocationEngine(private val context: Context) {
             satellites = status.satelliteCount
             val cur = _state.value
             if (cur.signal == SignalStatus.SEARCHING && cur.position == null && cur.locationEnabled) {
-                _state.value = cur.copy(
-                    note = if (satellites > 0) "Супутники: $satellites · шукаю сигнал" else "Пошук супутників…"
-                )
+                val waitedMs = System.currentTimeMillis() - searchStartedAt
+                val timedOut = cur.searchTimedOut || waitedMs >= GPS_SEARCH_HINT_MS
+                val note = when {
+                    timedOut -> timeoutNote(true)
+                    satellites > 0 -> "Супутники: $satellites · шукаю сигнал"
+                    else -> "Пошук супутників…"
+                }
+                _state.value = cur.copy(note = note, searchTimedOut = timedOut)
             }
         }
     }
@@ -99,6 +108,13 @@ class LocationEngine(private val context: Context) {
     fun refresh() {
         if (!started) return
         applyLocationSettings()
+    }
+
+    /** Faster updates during navigation; slower ones while the map is just open. */
+    fun setFastUpdates(enabled: Boolean) {
+        if (fastUpdates == enabled) return
+        fastUpdates = enabled
+        if (started) applyLocationSettings()
     }
 
     fun stop() {
@@ -142,7 +158,7 @@ class LocationEngine(private val context: Context) {
             isProviderOn(LocationManager.FUSED_PROVIDER)
         val passive = enabled && hasProvider(LocationManager.PASSIVE_PROVIDER)
 
-        val key = "$enabled|$gps|$network|$fused|$passive|$fine"
+        val key = "$enabled|$gps|$network|$fused|$passive|$fine|$fastUpdates"
         if (key != providersKey) {
             stopLocationUpdates()
             providersKey = key
@@ -160,25 +176,47 @@ class LocationEngine(private val context: Context) {
             )
             return
         }
+        // requestProviders may already show a cached fix: take the state again,
+        // so that fix and its note are not overwritten here.
+        val latest = _state.value
         val searchingNote = when {
             gps && network -> "Пошук GPS і мережі…"
             gps -> "Пошук супутників…"
             network -> "GPS вимкнено · позиція з мережі"
             else -> "Джерела позиції недоступні"
         }
-        val restartSearch = cur.signal == SignalStatus.LOCATION_OFF ||
-            cur.signal == SignalStatus.NO_PERMISSION || cur.position == null ||
-            (gps && !cur.gpsEnabled && lastGoodFixAt == 0L)
-        _state.value = cur.copy(
+        val restartSearch = latest.signal == SignalStatus.LOCATION_OFF ||
+            latest.signal == SignalStatus.NO_PERMISSION || latest.position == null ||
+            (gps && !latest.gpsEnabled && lastGoodFixAt == 0L)
+        _state.value = latest.copy(
             locationEnabled = true,
             gpsEnabled = gps,
-            signal = if (cur.signal == SignalStatus.LOCATION_OFF || cur.signal == SignalStatus.NO_PERMISSION) {
+            signal = if (latest.signal == SignalStatus.LOCATION_OFF || latest.signal == SignalStatus.NO_PERMISSION) {
                 SignalStatus.SEARCHING
             } else {
-                cur.signal
+                latest.signal
             },
-            note = if (restartSearch) searchingNote else cur.note
+            searchTimedOut = if (restartSearch) false else latest.searchTimedOut,
+            note = if (restartSearch) searchingNote else latest.note
         )
+    }
+
+    /**
+     * After a long wait without any fix the strip stops saying "searching" every
+     * second and shows a calm, final message instead.
+     */
+    private fun checkSearchTimeout() {
+        val cur = _state.value
+        if (cur.searchTimedOut || cur.signal != SignalStatus.SEARCHING) return
+        if (cur.position != null || !cur.locationEnabled || searchStartedAt <= 0L) return
+        if (System.currentTimeMillis() - searchStartedAt < GPS_SEARCH_HINT_MS) return
+        _state.value = cur.copy(searchTimedOut = true, note = timeoutNote(cur.gpsEnabled))
+    }
+
+    private fun timeoutNote(gps: Boolean): String = when {
+        !gps -> "Позиція з мережі недоступна"
+        satellites > 0 -> "Супутники: $satellites · сигналу немає"
+        else -> "Супутників не видно"
     }
 
     @SuppressLint("MissingPermission", "InlinedApi")
@@ -189,13 +227,17 @@ class LocationEngine(private val context: Context) {
         fused: Boolean,
         passive: Boolean
     ) {
-        // GPS updates arrive every second; the network is only a fallback and
-        // is asked less often to save battery.
-        if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, 1_000L)
-        if (network) requestProvider(LocationManager.NETWORK_PROVIDER, if (gps) 3_000L else 1_000L)
-        if (fused) requestProvider(LocationManager.FUSED_PROVIDER, 1_000L)
+        searchStartedAt = System.currentTimeMillis()
+        // Navigation gets a fix every second; on the map updates arrive slower
+        // to save battery. GPS is the main source and the fused provider is used
+        // only when GPS is off, so the chip is not asked by two providers at once.
+        val fixMs = if (fastUpdates) 1_000L else 3_000L
+        val netMs = if (fastUpdates) 3_000L else 10_000L
+        if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, fixMs)
+        else if (fused) requestProvider(LocationManager.FUSED_PROVIDER, fixMs)
+        if (network) requestProvider(LocationManager.NETWORK_PROVIDER, netMs)
         // Passive fixes come from other apps and connected devices for free.
-        if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 1_000L)
+        if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 5_000L)
 
         if (gps) {
             runCatching {
@@ -330,6 +372,15 @@ class LocationEngine(private val context: Context) {
             val useBearing = fix.hasBearing && speed > 1.5f
             gpsBearingActive = false
             val heading = if (useBearing) fix.bearingDeg else compassDeg ?: cur.headingDeg
+            // "Шукаю GPS" only for the first moments: after that the position from
+            // the network stays as it is, without a forever "searching" text.
+            val searchingGps = cur.gpsEnabled &&
+                System.currentTimeMillis() - searchStartedAt < GPS_SEARCH_HINT_MS
+            val gpsHint = when {
+                !cur.gpsEnabled -> " · GPS вимкнено"
+                searchingGps -> " · шукаю GPS"
+                else -> ""
+            }
             _state.value = cur.copy(
                 position = GeoPoint(fix.lat, fix.lon),
                 accuracyM = accuracy,
@@ -337,8 +388,8 @@ class LocationEngine(private val context: Context) {
                 headingDeg = AngleMath.normalize(heading),
                 hasHeading = useBearing || compassDeg != null || cur.hasHeading,
                 signal = SignalStatus.WEAK,
-                note = "${sourceName(fix.provider)}: ±${accuracy.roundToInt()} м" +
-                    if (cur.gpsEnabled) " · шукаю GPS" else " · GPS вимкнено",
+                searchTimedOut = false,
+                note = "${sourceName(fix.provider)}: ±${accuracy.roundToInt()} м$gpsHint",
                 provider = fix.provider,
                 isPredicted = false
             )
@@ -361,6 +412,7 @@ class LocationEngine(private val context: Context) {
             headingDeg = AngleMath.normalize(heading),
             hasHeading = useBearing || compassDeg != null || cur.hasHeading,
             signal = if (result.weak) SignalStatus.WEAK else SignalStatus.GOOD,
+            searchTimedOut = false,
             note = if (result.weak) "Слабкий сигнал: ±${accuracy.roundToInt()} м" else "",
             provider = fix.provider,
             isPredicted = false
@@ -416,5 +468,7 @@ class LocationEngine(private val context: Context) {
         const val CACHED_MAX_AGE_MS = 15 * 60_000L
         const val GPS_LOST_MS = 3_000L
         const val GPS_LOST_MAX_MS = 20_000L
+        /** How long the app says "шукаю GPS" ("шукаю сигнал") before a calm note. */
+        const val GPS_SEARCH_HINT_MS = 20_000L
     }
 }
