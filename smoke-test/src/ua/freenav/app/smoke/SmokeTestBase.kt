@@ -149,14 +149,6 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(1_500)
         capture("screen-dark-route.png")
-        // Landscape in dark theme: the route panel must fit the low screen.
-        inLandscape("dark route") {
-            waitText("Почати навігацію", 30_000)
-            runCatching { waitFor(60_000, "map tiles in dark landscape (route)") { mapHasTiles() } }
-            Thread.sleep(1_500)
-            capture("screen-dark-landscape-route.png")
-        }
-        waitText("Почати навігацію", 30_000)
 
         // Start navigation and check the alert banner.
         clickText("Почати навігацію")
@@ -185,6 +177,33 @@ abstract class SmokeTestBase {
         more!!.click()
         Thread.sleep(2_000)
         capture("screen-dark-more.png")
+
+        // Landscape in dark theme: the route panel must fit the low screen.
+        // The route is built again at the end, so the rotation cannot disturb
+        // the clicks of the trip above.
+        enterSearchText("Нікополь")
+        clickText("Знайти")
+        waitFor(240_000, "Nikopol search result for dark landscape route") {
+            device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
+        }
+        Thread.sleep(1_000)
+        val dest2 = device.findObjects(By.textContains("Нікополь"))
+            .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
+            .minByOrNull { it.visibleBounds.top }
+        assertTrue("Nikopol result not found", dest2 != null)
+        dest2!!.click()
+        waitText("Почати навігацію", 300_000)
+        waitFor(240_000, "route panel alert info in dark theme (landscape step)") {
+            hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
+                hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
+        }
+        Thread.sleep(1_500)
+        inLandscape("dark route") {
+            waitText("Почати навігацію", 30_000)
+            runCatching { waitFor(60_000, "map tiles in dark landscape (route)") { mapHasTiles() } }
+            Thread.sleep(1_500)
+            capture("screen-dark-landscape-route.png")
+        }
     }
 
     private fun runFlow() {
