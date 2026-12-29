@@ -108,11 +108,26 @@ abstract class SmokeTestBase {
         clickText("Темна")
         Thread.sleep(2_000)
         capture("screen-dark-settings.png")
+        // Landscape in dark theme: the settings dialog stays open and fits.
+        inLandscape("dark settings") {
+            waitText("Налаштування", 20_000)
+            capture("screen-dark-landscape-settings.png")
+        }
         scrollToText("Закрити", down = true)
         clickText("Закрити")
         waitFor(20_000, "settings closed") { device.findObjects(By.desc("Налаштування")).isNotEmpty() }
         Thread.sleep(2_000)
         capture("screen-dark-start.png")
+
+        // Landscape in dark theme: the main screen (dashboard).
+        inLandscape("dark dashboard") {
+            waitFor(20_000, "dark dashboard in landscape") {
+                (hasText("Слідувати") || hasText("Слідувати: увімк.")) && hasText("В центр")
+            }
+            runCatching { waitFor(60_000, "map tiles in dark landscape") { mapHasTiles() } }
+            Thread.sleep(1_500)
+            capture("screen-dark-landscape-dashboard.png")
+        }
 
         // Offline search for the destination.
         enterSearchText("Нікополь")
@@ -134,6 +149,14 @@ abstract class SmokeTestBase {
         }
         Thread.sleep(1_500)
         capture("screen-dark-route.png")
+        // Landscape in dark theme: the route panel must fit the low screen.
+        inLandscape("dark route") {
+            waitText("Почати навігацію", 30_000)
+            runCatching { waitFor(60_000, "map tiles in dark landscape (route)") { mapHasTiles() } }
+            Thread.sleep(1_500)
+            capture("screen-dark-landscape-route.png")
+        }
+        waitText("Почати навігацію", 30_000)
 
         // Start navigation and check the alert banner.
         clickText("Почати навігацію")
