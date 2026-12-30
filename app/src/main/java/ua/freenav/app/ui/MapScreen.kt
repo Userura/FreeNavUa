@@ -105,6 +105,7 @@ import org.maplibre.android.maps.Style
 import ua.freenav.app.BuildConfig
 import ua.freenav.app.R
 import ua.freenav.app.alerts.AlertLevel
+import ua.freenav.app.alerts.BackgroundAlerts
 import ua.freenav.app.alerts.RouteAlertItem
 import ua.freenav.app.alerts.RouteAlertState
 import ua.freenav.app.location.NavState
@@ -147,6 +148,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val routeAlerts by viewModel.routeAlerts.collectAsStateWithLifecycle()
     val position by viewModel.position.collectAsStateWithLifecycle()
     val tripLogEnabled by viewModel.tripLogEnabled.collectAsStateWithLifecycle()
+    val backgroundAlerts by viewModel.backgroundAlerts.collectAsStateWithLifecycle()
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val obdState by viewModel.obdState.collectAsStateWithLifecycle()
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
@@ -162,6 +164,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var showMaps by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showLocationDialog by rememberSaveable { mutableStateOf(false) }
+    var showBackgroundLocationDialog by rememberSaveable { mutableStateOf(false) }
+    var showNotificationDeniedDialog by rememberSaveable { mutableStateOf(false) }
     var locationPromptDismissed by rememberSaveable { mutableStateOf(false) }
     val openLocationSettings: () -> Unit = {
         showLocationDialog = false
@@ -206,6 +210,36 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     ) { granted ->
         btDenied = !granted
         showObd = true
+    }
+    // Background alerts get a fresh position themselves; in the background they need the
+    // "Allow all the time" location permission. Without it the user is sent to settings.
+    fun enableBackgroundAlerts() {
+        viewModel.setBackgroundAlertsEnabled(true)
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            showBackgroundLocationDialog = true
+        }
+    }
+    // Android 13+: ask for the notification permission first.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) enableBackgroundAlerts() else showNotificationDeniedDialog = true
+    }
+    val toggleBackgroundAlerts: (Boolean) -> Unit = { on ->
+        if (!on) {
+            viewModel.setBackgroundAlertsEnabled(false)
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!BackgroundAlerts.notificationsEnabled(context)) {
+            // Notifications are turned off for the app in system settings (all versions).
+            showNotificationDeniedDialog = true
+        } else {
+            enableBackgroundAlerts()
+        }
     }
     val openObd = {
         btDenied = false
@@ -925,6 +959,85 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             )
         }
 
+        if (showNotificationDeniedDialog) {
+            AlertDialog(
+                onDismissRequest = { showNotificationDeniedDialog = false },
+                modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                containerColor = acrylicDialogColor(),
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurface,
+                title = { Text("Сповіщення вимкнені", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                    Text(
+                        text = "Сповіщення для FreeNavUa вимкнені в системі. " +
+                            "Без них «Тривоги у фоні» не вмикаються. " +
+                            "Увімкніть сповіщення для FreeNavUa або канал «Тривоги» " +
+                            "в налаштуваннях додатка в розділі «Сповіщення».",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showNotificationDeniedDialog = false
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("notif_settings_btn")
+                    ) { Text("Відкрити налаштування") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNotificationDeniedDialog = false }) { Text("Закрити") }
+                }
+            )
+        }
+
+        if (showBackgroundLocationDialog) {
+            AlertDialog(
+                onDismissRequest = { showBackgroundLocationDialog = false },
+                modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+                shape = RoundedCornerShape(24.dp),
+                containerColor = acrylicDialogColor(),
+                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                textContentColor = MaterialTheme.colorScheme.onSurface,
+                title = { Text("Геолокація «Завжди»", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                    Text(
+                        text = "Щоб перевірка тривог сама визначала позицію із закритим додатком, " +
+                            "дозвольте доступ до геолокації «Завжди» в налаштуваннях додатка. " +
+                            "Без цього дозволу перевірка візьме лише останню відому позицію.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBackgroundLocationDialog = false
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("bg_location_settings_btn")
+                    ) { Text("Відкрити налаштування") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBackgroundLocationDialog = false }) { Text("Пізніше") }
+                }
+            )
+        }
+
         if (showObd) {
             ObdDialog(
                 devices = remember(showObd) { viewModel.obdDevices() },
@@ -976,6 +1089,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 onInstallApp = viewModel::installAppUpdate,
                 tripLogEnabled = tripLogEnabled,
                 onToggleTripLog = viewModel::setTripLogEnabled,
+                backgroundAlerts = backgroundAlerts,
+                onToggleBackgroundAlerts = toggleBackgroundAlerts,
                 onDismiss = { showSettings = false }
             )
         }
@@ -993,6 +1108,8 @@ private fun SettingsDialog(
     onInstallApp: () -> Unit,
     tripLogEnabled: Boolean,
     onToggleTripLog: (Boolean) -> Unit,
+    backgroundAlerts: Boolean,
+    onToggleBackgroundAlerts: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -1118,6 +1235,31 @@ private fun SettingsDialog(
                         checked = tripLogEnabled,
                         onCheckedChange = onToggleTripLog,
                         colors = glassSwitchColors()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Тривоги у фоні", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = if (backgroundAlerts) {
+                                "Перевірка кожні 15 хв сама визначає позицію. З дозволом геолокації " +
+                                    "«Завжди» це працює із закритим додатком. Інакше бере останню позицію, " +
+                                    "не старшу за 15 хв."
+                            } else {
+                                "Вимкнено: сповіщень не буде"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = backgroundAlerts,
+                        onCheckedChange = onToggleBackgroundAlerts,
+                        colors = glassSwitchColors(),
+                        modifier = Modifier.testTag("background_alerts_switch")
                     )
                 }
                 Row(

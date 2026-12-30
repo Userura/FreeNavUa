@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ua.freenav.app.alerts.AlertApi
 import ua.freenav.app.alerts.AlertMatcher
+import ua.freenav.app.alerts.BackgroundAlerts
 import ua.freenav.app.alerts.DistrictIndex
 import ua.freenav.app.alerts.RouteAlertState
 import ua.freenav.app.alerts.SitrepAlert
@@ -115,6 +116,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _tripLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRIP_LOG, false))
     val tripLogEnabled: StateFlow<Boolean> = _tripLogEnabled.asStateFlow()
+
+    // ---- Background alerts (sound notification when the app is closed) ----
+    private val _backgroundAlerts = MutableStateFlow(BackgroundAlerts.isEnabled(application))
+    val backgroundAlerts: StateFlow<Boolean> = _backgroundAlerts.asStateFlow()
 
     // ---- Theme choice (light / dark / system) ----
     private val _themeMode = MutableStateFlow(ThemeMode.fromKey(prefs.getString(KEY_THEME, null)))
@@ -792,6 +797,12 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         } else if (_routeState.value.navigating && tracker == null) {
             tracker = TripTracker(System.currentTimeMillis())
         }
+    }
+
+    fun setBackgroundAlertsEnabled(enabled: Boolean) {
+        if (_backgroundAlerts.value == enabled) return
+        _backgroundAlerts.value = enabled
+        BackgroundAlerts.setEnabled(app, enabled)
     }
 
     fun clearTrips() {
