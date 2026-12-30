@@ -12,6 +12,7 @@ import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,10 +22,10 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Emulator checks for background air alerts on the debug build:
- * 1. a new alert posts a system notification with sound (HIGH channel),
- * 2. with notifications denied the "Тривоги у фоні" switch shows a hint with a
- *    settings button,
- * 3. with the "Тривоги" channel turned off the same hint appears.
+ * 1. a denied notification permission shows the hint with a settings button,
+ * 2. a new alert posts a system notification on the HIGH channel,
+ * 3. notifications turned off for the app show the same hint,
+ * 4. the "Тривоги" channel turned off shows the same hint.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -46,8 +47,51 @@ class BackgroundAlertEmulatorTest {
         **Kyiv (Київ)** — air raid alert in effect since 12:35. Alert level: yellow (drone level).
     """.trimIndent()
 
+    @Before
+    fun cleanState() {
+        nm.cancel(NOTIFICATION_ID)
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) nm.deleteNotificationChannel(CHANNEL_ID)
+        resetAlertPrefs()
+        shellOut("cmd statusbar collapse")
+    }
+
+    /**
+     * Fresh install: notifications are not allowed yet, so the switch first asks
+     * for the permission. After a denial the app shows its own hint.
+     */
     @Test
-    fun test1NewAlertPostsNotification() {
+    fun test1PermissionDeniedShowsHint() {
+        try {
+            openApp()
+            openAppSettingsDialog()
+            clickBackgroundAlertsSwitch()
+            val deny = waitForAnyText(listOf("Don't allow", "Не дозволяти"), 20_000)
+            assertTrue("notification permission dialog did not appear", deny != null)
+            deny!!.click()
+            waitText("Сповіщення вимкнені", 20_000)
+            waitText("Відкрити налаштування", 10_000)
+            assertFalse("alerts turned on without permission", alertsEnabledPref())
+            Thread.sleep(1_200)
+            capture("screen-alert-notif-off.png")
+            clickText("Відкрити налаштування")
+            waitFor(20_000, "app settings opened") {
+                device.findObjects(By.pkg("com.android.settings")).isNotEmpty()
+            }
+            Thread.sleep(1_000)
+            capture("screen-alert-notif-settings.png")
+            device.pressBack()
+            waitText("Сповіщення вимкнені", 15_000)
+            clickText("Закрити")
+            waitFor(10_000, "hint closed") { !hasText("Сповіщення вимкнені") }
+        } finally {
+            shellOut("cmd statusbar collapse")
+            runCatching { device.pressHome() }
+            resetAlertPrefs()
+        }
+    }
+
+    @Test
+    fun test2NewAlertPostsNotification() {
         grantLocation()
         shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
         addTestLocationProviders()
@@ -74,45 +118,51 @@ class BackgroundAlertEmulatorTest {
         }
     }
 
+    /** Notifications are allowed, but turned off for the app in system settings. */
     @Test
-    fun test2NotificationsOffShowsHint() {
-        shellOut("pm revoke $PKG android.permission.POST_NOTIFICATIONS")
+    fun test3NotificationsOffShowsHint() {
+        shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
+        var appOpChanged = false
+        var masterSwitchChanged = false
         try {
+            assertTrue("notifications must be on at test start", nm.areNotificationsEnabled())
+            // App-op off is the same switch as turning notifications off for the app;
+            // it does not kill the app process like revoking the permission does.
+            shellOut("cmd appops set $PKG POST_NOTIFICATION ignore")
+            appOpChanged = true
+            Thread.sleep(1_000)
+            if (nm.areNotificationsEnabled()) {
+                setAppNotificationsEnabled(false)
+                masterSwitchChanged = true
+                assertFalse("notifications are still on", nm.areNotificationsEnabled())
+            }
             openApp()
             openAppSettingsDialog()
             clickBackgroundAlertsSwitch()
-            // Android 13+ asks for the notification permission first: deny it.
-            val deny = waitForAnyText(listOf("Don't allow", "Не дозволяти"), 20_000)
-            if (deny != null) deny.click()
             waitText("Сповіщення вимкнені", 20_000)
-            waitText("Відкрити налаштування", 10_000)
             assertFalse("alerts turned on without notifications", alertsEnabledPref())
             Thread.sleep(1_200)
-            capture("screen-alert-notif-off.png")
-            clickText("Відкрити налаштування")
-            waitFor(20_000, "app settings opened") {
-                device.findObjects(By.pkg("com.android.settings")).isNotEmpty()
-            }
-            Thread.sleep(1_000)
-            capture("screen-alert-notif-settings.png")
-            device.pressBack()
-            waitText("Сповіщення вимкнені", 15_000)
+            capture("screen-alert-notifications-off.png")
             clickText("Закрити")
             waitFor(10_000, "hint closed") { !hasText("Сповіщення вимкнені") }
         } finally {
+            if (masterSwitchChanged) runCatching { setAppNotificationsEnabled(true) }
+            if (appOpChanged) runCatching { shellOut("cmd appops set $PKG POST_NOTIFICATION allow") }
             shellOut("cmd statusbar collapse")
             runCatching { device.pressHome() }
             resetAlertPrefs()
         }
     }
 
+    /** Notifications are allowed for the app, but the "Тривоги" channel is off. */
     @Test
-    fun test3ChannelOffShowsHint() {
+    fun test4ChannelOffShowsHint() {
         grantLocation()
         shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
         addTestLocationProviders()
         var channelOff = false
         try {
+            assertTrue("notifications must be on at test start", nm.areNotificationsEnabled())
             enableAlertsPref()
             runAlertCheck(airAlertReport)
             assertTrue("alert notification was not posted", waitNotification(15_000) != null)
@@ -225,7 +275,22 @@ class BackgroundAlertEmulatorTest {
         runCatching { shellOut("appops set com.android.shell android:mock_location default") }
     }
 
-    // ---- Alert channel in system settings ----
+    // ---- System notification settings ----
+
+    private fun setAppNotificationsEnabled(enabled: Boolean) {
+        shellOut(
+            "am start -a android.settings.APP_NOTIFICATION_SETTINGS " +
+                "--es android.provider.extra.APP_PACKAGE $PKG"
+        )
+        waitFor(20_000, "app notification settings") {
+            switches().isNotEmpty()
+        }
+        Thread.sleep(1_500)
+        clickMasterSwitch(enabled)
+        waitFor(15_000, "app notifications enabled=$enabled") {
+            nm.areNotificationsEnabled() == enabled
+        }
+    }
 
     /** Opens the system channel screen and turns the "Тривоги" channel on or off. */
     private fun setChannelEnabled(enabled: Boolean) {
@@ -236,22 +301,29 @@ class BackgroundAlertEmulatorTest {
         )
         waitText("Тривоги", 20_000)
         Thread.sleep(1_500)
-        val switches = ArrayList<UiObject2>()
-        switches += device.findObjects(By.checkable(true))
-        switches += device.findObjects(By.clazz("android.widget.Switch"))
-        val master = switches
-            .filter { it.visibleBounds.width() > 0 }
-            .minByOrNull { it.visibleBounds.top }
-        if (master != null) {
-            if (master.isChecked != enabled) runCatching { master.click() }
-        } else {
-            // Fallback: the master switch sits at the top right of the channel screen.
-            device.click(device.displayWidth - 140, device.displayHeight * 13 / 100)
-        }
+        clickMasterSwitch(enabled)
         waitFor(15_000, "channel enabled=$enabled") {
             val importance = nm.getNotificationChannel(CHANNEL_ID)?.importance ?: return@waitFor false
             if (enabled) importance != NotificationManager.IMPORTANCE_NONE
             else importance == NotificationManager.IMPORTANCE_NONE
+        }
+    }
+
+    private fun switches(): List<UiObject2> {
+        val list = ArrayList<UiObject2>()
+        list += device.findObjects(By.checkable(true))
+        list += device.findObjects(By.clazz("android.widget.Switch"))
+        return list.filter { it.visibleBounds.width() > 0 }.sortedBy { it.visibleBounds.top }
+    }
+
+    /** The master switch is the top switch on the settings page. */
+    private fun clickMasterSwitch(enabled: Boolean) {
+        val master = switches().firstOrNull()
+        if (master != null) {
+            if (master.isChecked != enabled) runCatching { master.click() }
+        } else {
+            // Fallback: the master switch sits at the top right of the page.
+            device.click(device.displayWidth - 140, device.displayHeight * 13 / 100)
         }
     }
 
