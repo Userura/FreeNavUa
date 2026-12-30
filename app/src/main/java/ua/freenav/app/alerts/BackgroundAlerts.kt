@@ -131,14 +131,17 @@ object BackgroundAlerts {
     }
 
     /** Runs one check. Called from AlertReceiver on a worker thread. */
-    fun runCheck(context: Context) {
+    fun runCheck(
+        context: Context,
+        fetchMarkdown: () -> String = { AlertApi.fetch(timeoutMs = 6000) },
+    ) {
         val app = context.applicationContext
         if (!isEnabled(app)) return
         // Set the next alarm first, so a slow position or network does not stop the checks.
         schedule(app, System.currentTimeMillis() + INTERVAL_MS)
         try {
             // Check the server first: with no internet there is no reason to ask for a position.
-            val markdown = AlertApi.fetch(timeoutMs = 6000)
+            val markdown = fetchMarkdown()
             val alerts = SitrepParser.parse(markdown)
             val idx = districtIndex(app) ?: return
             val pos = freshPoint(app) ?: lastKnownPoint(app) ?: return
