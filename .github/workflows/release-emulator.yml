@@ -57,7 +57,7 @@ jobs:
       - name: Instrumented test on emulator (release APK)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 35
           # Google APIs x86_64 images have ARM64 translation, so the arm64-only release APK can run.
           target: google_apis
           arch: x86_64
