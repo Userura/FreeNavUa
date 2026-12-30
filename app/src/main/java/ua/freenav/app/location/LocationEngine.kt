@@ -233,17 +233,21 @@ class LocationEngine(private val context: Context) {
         // only when GPS is off, so the chip is not asked by two providers at once.
         val fixMs = if (fastUpdates) 1_000L else 3_000L
         val netMs = if (fastUpdates) 3_000L else 10_000L
+        // Register the satellite callback before asking for fixes, and remove it
+        // before the fixes stop (see stopLocationUpdates). If Android's location
+        // service gets both changes at once, its GNSS listener locks can deadlock
+        // and the system watchdog restarts the whole system.
+        if (gps) {
+            runCatching {
+                locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+            }
+        }
         if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, fixMs)
         else if (fused) requestProvider(LocationManager.FUSED_PROVIDER, fixMs)
         if (network) requestProvider(LocationManager.NETWORK_PROVIDER, netMs)
         // Passive fixes come from other apps and connected devices for free.
         if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 5_000L)
 
-        if (gps) {
-            runCatching {
-                locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
-            }
-        }
         // Show the best cached fix at once while the first live fix is coming.
         bestLastKnown()?.let { onLocation(it) }
     }
@@ -260,8 +264,10 @@ class LocationEngine(private val context: Context) {
     }
 
     private fun stopLocationUpdates() {
-        runCatching { locationManager.removeUpdates(locationListener) }
+        // Remove the satellite callback before the fix request, one call after the
+        // other, so the system location service never handles both at once.
         runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
+        runCatching { locationManager.removeUpdates(locationListener) }
         providersKey = ""
         satellites = 0
     }

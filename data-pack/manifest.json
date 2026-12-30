@@ -1,52 +1,52 @@
 {
-  "version": 6,
-  "files": [
-    {
-      "id": "map",
-      "name": "Карта України",
-      "description": "Україна без сусідніх країн: вулиці, будинки, вода та підписи (масштаб 0–13).",
-      "file": "ukraine.pmtiles",
-      "size": 606521536,
-      "sha256": "3cde17ab1892b4a337291c4bc4d53451649ea3e9f57a14734b03ecfaf11f80b5"
-    },
-    {
-      "id": "roads",
-      "name": "Дороги для маршрутів",
-      "description": "Граф доріг України для офлайн-маршрутизації, включно з вантажівками.",
-      "file": "roads.fnuag",
-      "size": 320177820,
-      "sha256": "8d3e04c64c1110613deb882afbd532bb0619e3e818f93c4ec7bc589b112b5afa"
-    },
-    {
-      "id": "places",
-      "name": "Пошук адрес",
-      "description": "Міста, села та вулиці для офлайн-пошуку.",
-      "file": "places.fnuai",
-      "size": 12139498,
-      "sha256": "6dc29a696d9adfbabe8672c4d09a8ef77a0867ae17ed5bd665a69aee547ab840"
-    },
-    {
-      "id": "pois",
-      "name": "Заклади",
-      "description": "Магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
-      "file": "pois.fnuap",
-      "size": 4674875,
-      "sha256": "9feaa5c6fdaa3abef27e07292f0ea0359155d3726fc9c21d8d53c9ea26a0c56a"
-    },
-    {
-      "id": "addresses",
-      "name": "Адреси будинків",
-      "description": "Точні адреси будинків з усіх областей України та номери будинків на карті.",
-      "file": "addresses.fnuah",
-      "size": 28547517,
-      "sha256": "43526b899e44274fc8e0eb04db49b403d548b1815cf119a944c6f97bcf8a555e"
-    }
-  ],
-  "app": {
-    "versionCode": 58,
-    "versionName": "0.23.22",
-    "file": "FreeNavUa.apk",
-    "size": 20851336,
-    "sha256": "76fea40fee5f89fbf97696250caac9cc2f27fe4ee1de03f0f6199a972203af30"
+ "version": 6,
+ "files": [
+  {
+   "id": "map",
+   "name": "Карта України",
+   "description": "Україна без сусідніх країн: вулиці, будинки, вода та підписи (масштаб 0–13).",
+   "file": "ukraine.pmtiles",
+   "size": 606521536,
+   "sha256": "3cde17ab1892b4a337291c4bc4d53451649ea3e9f57a14734b03ecfaf11f80b5"
+  },
+  {
+   "id": "roads",
+   "name": "Дороги для маршрутів",
+   "description": "Граф доріг України для офлайн-маршрутизації, включно з вантажівками.",
+   "file": "roads.fnuag",
+   "size": 320177820,
+   "sha256": "8d3e04c64c1110613deb882afbd532bb0619e3e818f93c4ec7bc589b112b5afa"
+  },
+  {
+   "id": "places",
+   "name": "Пошук адрес",
+   "description": "Міста, села та вулиці для офлайн-пошуку.",
+   "file": "places.fnuai",
+   "size": 12139498,
+   "sha256": "6dc29a696d9adfbabe8672c4d09a8ef77a0867ae17ed5bd665a69aee547ab840"
+  },
+  {
+   "id": "pois",
+   "name": "Заклади",
+   "description": "Магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+   "file": "pois.fnuap",
+   "size": 4674875,
+   "sha256": "9feaa5c6fdaa3abef27e07292f0ea0359155d3726fc9c21d8d53c9ea26a0c56a"
+  },
+  {
+   "id": "addresses",
+   "name": "Адреси будинків",
+   "description": "Точні адреси будинків з усіх областей України та номери будинків на карті.",
+   "file": "addresses.fnuah",
+   "size": 28547517,
+   "sha256": "43526b899e44274fc8e0eb04db49b403d548b1815cf119a944c6f97bcf8a555e"
   }
+ ],
+ "app": {
+  "versionCode": 59,
+  "versionName": "0.23.23",
+  "file": "FreeNavUa.apk",
+  "size": 20851336,
+  "sha256": "a5408c086c2c4264629eb3c8765269b38b9bbe7f03b90e948de4ed3e417ad445"
+ }
 }
