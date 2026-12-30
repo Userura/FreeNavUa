@@ -42,8 +42,6 @@ class LocationEngine(private val context: Context) {
     private var gpsBearingActive = false
     private var lastCompassEmit = 0L
     private var lastGoodFixAt = 0L
-    private var providersKey = ""
-    private var intervalsKey = ""
     private var satellites = 0
     /** Navigation needs a fix every second; on the map slower updates save battery. */
     private var fastUpdates = false
@@ -86,6 +84,27 @@ class LocationEngine(private val context: Context) {
             }
         }
     }
+
+    private val requestCycle = ProviderRequestCycle(object : ProviderRequestCycle.Sink {
+        override fun registerGnssStatus() {
+            runCatching {
+                locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+            }
+        }
+
+        override fun unregisterGnssStatus() {
+            runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
+        }
+
+        override fun requestUpdates(provider: String, intervalMs: Long) {
+            requestProvider(provider, intervalMs)
+        }
+
+        override fun removeProviderUpdates() {
+            runCatching { locationManager.removeUpdates(locationListener) }
+            satellites = 0
+        }
+    })
 
     private fun granted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -159,24 +178,11 @@ class LocationEngine(private val context: Context) {
             isProviderOn(LocationManager.FUSED_PROVIDER)
         val passive = enabled && hasProvider(LocationManager.PASSIVE_PROVIDER)
 
-        val key = "$enabled|$gps|$network|$fused|$passive|$fine"
-        val intervalKey = "$key|${if (fastUpdates) 1 else 0}"
-        if (key != providersKey) {
-            stopLocationUpdates()
-            providersKey = key
-            intervalsKey = intervalKey
-            if (enabled) {
-                requestProviders(fine, gps, network, fused, passive)
-            }
-        } else if (enabled && intervalKey != intervalsKey) {
-            // Only the fix rate changed (navigation starts or stops). Ask again
-            // with the same listener: Android replaces the request in place and
-            // the satellite callback stays registered. Removing and adding GNSS
-            // listeners at once can deadlock Android's location service.
-            intervalsKey = intervalKey
-            updateIntervals(fine, gps, network, fused, passive)
-        } else if (!enabled) {
-            intervalsKey = intervalKey
+        val restarted = requestCycle.apply(enabled, fine, gps, network, fused, passive, fastUpdates)
+        if (restarted) {
+            searchStartedAt = System.currentTimeMillis()
+            // Show the best cached fix at once while the first live fix is coming.
+            bestLastKnown()?.let { onLocation(it) }
         }
 
         if (!enabled) {
@@ -231,56 +237,6 @@ class LocationEngine(private val context: Context) {
         else -> "Супутників не видно"
     }
 
-    @SuppressLint("MissingPermission", "InlinedApi")
-    private fun requestProviders(
-        fine: Boolean,
-        gps: Boolean,
-        network: Boolean,
-        fused: Boolean,
-        passive: Boolean
-    ) {
-        searchStartedAt = System.currentTimeMillis()
-        // Navigation gets a fix every second; on the map updates arrive slower
-        // to save battery. GPS is the main source and the fused provider is used
-        // only when GPS is off, so the chip is not asked by two providers at once.
-        val fixMs = if (fastUpdates) 1_000L else 3_000L
-        val netMs = if (fastUpdates) 3_000L else 10_000L
-        // Register the satellite callback before asking for fixes, and remove it
-        // before the fixes stop (see stopLocationUpdates). If Android's location
-        // service gets both changes at once, its GNSS listener locks can deadlock
-        // and the system watchdog restarts the whole system.
-        if (gps) {
-            runCatching {
-                locationManager.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
-            }
-        }
-        if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, fixMs)
-        else if (fused) requestProvider(LocationManager.FUSED_PROVIDER, fixMs)
-        if (network) requestProvider(LocationManager.NETWORK_PROVIDER, netMs)
-        // Passive fixes come from other apps and connected devices for free.
-        if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 5_000L)
-
-        // Show the best cached fix at once while the first live fix is coming.
-        bestLastKnown()?.let { onLocation(it) }
-    }
-
-    /** Replaces the active requests with a new fix rate, without stopping GNSS. */
-    @SuppressLint("MissingPermission")
-    private fun updateIntervals(
-        fine: Boolean,
-        gps: Boolean,
-        network: Boolean,
-        fused: Boolean,
-        passive: Boolean
-    ) {
-        val fixMs = if (fastUpdates) 1_000L else 3_000L
-        val netMs = if (fastUpdates) 3_000L else 10_000L
-        if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, fixMs)
-        else if (fused) requestProvider(LocationManager.FUSED_PROVIDER, fixMs)
-        if (network) requestProvider(LocationManager.NETWORK_PROVIDER, netMs)
-        if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 5_000L)
-    }
-
     @SuppressLint("MissingPermission")
     private fun requestProvider(provider: String, intervalMs: Long) {
         try {
@@ -295,11 +251,7 @@ class LocationEngine(private val context: Context) {
     private fun stopLocationUpdates() {
         // Remove the satellite callback before the fix request, one call after the
         // other, so the system location service never handles both at once.
-        runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
-        runCatching { locationManager.removeUpdates(locationListener) }
-        providersKey = ""
-        intervalsKey = ""
-        satellites = 0
+        requestCycle.stop()
     }
 
     /** The most accurate cached fix that is not too old (GPS can be stale, network fresh). */
