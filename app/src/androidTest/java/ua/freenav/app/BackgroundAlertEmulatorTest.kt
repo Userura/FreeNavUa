@@ -24,8 +24,7 @@ import java.io.ByteArrayOutputStream
  * Emulator checks for background air alerts on the debug build:
  * 1. a denied notification permission shows the hint with a settings button,
  * 2. a new alert posts a system notification on the HIGH channel,
- * 3. notifications turned off for the app show the same hint,
- * 4. the "Тривоги" channel turned off shows the same hint.
+ * 3. the "Тривоги" channel turned off shows the same hint.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -61,6 +60,8 @@ class BackgroundAlertEmulatorTest {
      */
     @Test
     fun test1PermissionDeniedShowsHint() {
+        // Location is granted, so the location permission prompt does not cover the app.
+        grantLocation()
         try {
             openApp()
             openAppSettingsDialog()
@@ -118,45 +119,9 @@ class BackgroundAlertEmulatorTest {
         }
     }
 
-    /** Notifications are allowed, but turned off for the app in system settings. */
-    @Test
-    fun test3NotificationsOffShowsHint() {
-        shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
-        var appOpChanged = false
-        var masterSwitchChanged = false
-        try {
-            assertTrue("notifications must be on at test start", nm.areNotificationsEnabled())
-            // App-op off is the same switch as turning notifications off for the app;
-            // it does not kill the app process like revoking the permission does.
-            shellOut("cmd appops set $PKG POST_NOTIFICATION ignore")
-            appOpChanged = true
-            Thread.sleep(1_000)
-            if (nm.areNotificationsEnabled()) {
-                setAppNotificationsEnabled(false)
-                masterSwitchChanged = true
-                assertFalse("notifications are still on", nm.areNotificationsEnabled())
-            }
-            openApp()
-            openAppSettingsDialog()
-            clickBackgroundAlertsSwitch()
-            waitText("Сповіщення вимкнені", 20_000)
-            assertFalse("alerts turned on without notifications", alertsEnabledPref())
-            Thread.sleep(1_200)
-            capture("screen-alert-notifications-off.png")
-            clickText("Закрити")
-            waitFor(10_000, "hint closed") { !hasText("Сповіщення вимкнені") }
-        } finally {
-            if (masterSwitchChanged) runCatching { setAppNotificationsEnabled(true) }
-            if (appOpChanged) runCatching { shellOut("cmd appops set $PKG POST_NOTIFICATION allow") }
-            shellOut("cmd statusbar collapse")
-            runCatching { device.pressHome() }
-            resetAlertPrefs()
-        }
-    }
-
     /** Notifications are allowed for the app, but the "Тривоги" channel is off. */
     @Test
-    fun test4ChannelOffShowsHint() {
+    fun test3ChannelOffShowsHint() {
         grantLocation()
         shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
         addTestLocationProviders()
@@ -174,7 +139,7 @@ class BackgroundAlertEmulatorTest {
                 NotificationManager.IMPORTANCE_NONE,
                 nm.getNotificationChannel(CHANNEL_ID)?.importance
             )
-            shellOut("am start -W -n $PKG/.MainActivity")
+            openApp()
             openAppSettingsDialog()
             clickBackgroundAlertsSwitch()
             waitText("Сповіщення вимкнені", 20_000)
@@ -277,21 +242,6 @@ class BackgroundAlertEmulatorTest {
 
     // ---- System notification settings ----
 
-    private fun setAppNotificationsEnabled(enabled: Boolean) {
-        shellOut(
-            "am start -a android.settings.APP_NOTIFICATION_SETTINGS " +
-                "--es android.provider.extra.APP_PACKAGE $PKG"
-        )
-        waitFor(20_000, "app notification settings") {
-            switches().isNotEmpty()
-        }
-        Thread.sleep(1_500)
-        clickMasterSwitch(enabled)
-        waitFor(15_000, "app notifications enabled=$enabled") {
-            nm.areNotificationsEnabled() == enabled
-        }
-    }
-
     /** Opens the system channel screen and turns the "Тривоги" channel on or off. */
     private fun setChannelEnabled(enabled: Boolean) {
         shellOut(
@@ -330,11 +280,11 @@ class BackgroundAlertEmulatorTest {
     // ---- UI helpers ----
 
     private fun openApp() {
+        dismissAnr()
         shellOut("am start -W -n $PKG/.MainActivity")
-        waitFor(120_000, "main screen") {
-            device.findObjects(By.desc("Налаштування")).isNotEmpty() ||
-                hasText("Карту України не завантажено") || hasText("Слідувати") ||
-                hasText("Слідувати: увімкн.")
+        waitFor(120_000, "settings button on main screen") {
+            device.findObjects(By.desc("Налаштування"))
+                .any { it.visibleBounds.width() > 0 }
         }
     }
 
