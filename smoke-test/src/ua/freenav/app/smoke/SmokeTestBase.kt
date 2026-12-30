@@ -327,11 +327,13 @@ abstract class SmokeTestBase {
 
         // 6c. Zoom out to the whole country: only Ukraine is visible now
         // (a mask hides the neighbouring countries).
+        // The map redraws on every pinch; give the slow emulator time to keep up,
+        // or the system sees the app as unresponsive and shows an ANR dialog.
         repeat(5) {
             pinch(cx = device.displayWidth / 2, cy = device.displayHeight * 45 / 100, from = 380f, to = 60f)
-            Thread.sleep(1_500)
+            Thread.sleep(4_000)
         }
-        Thread.sleep(2_500)
+        Thread.sleep(4_000)
         capture("screen-map-ukraine.png")
 
         // 7. Offline address search from the downloaded file.
