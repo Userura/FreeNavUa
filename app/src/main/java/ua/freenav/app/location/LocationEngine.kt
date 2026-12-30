@@ -43,6 +43,7 @@ class LocationEngine(private val context: Context) {
     private var lastCompassEmit = 0L
     private var lastGoodFixAt = 0L
     private var providersKey = ""
+    private var intervalsKey = ""
     private var satellites = 0
     /** Navigation needs a fix every second; on the map slower updates save battery. */
     private var fastUpdates = false
@@ -158,13 +159,24 @@ class LocationEngine(private val context: Context) {
             isProviderOn(LocationManager.FUSED_PROVIDER)
         val passive = enabled && hasProvider(LocationManager.PASSIVE_PROVIDER)
 
-        val key = "$enabled|$gps|$network|$fused|$passive|$fine|$fastUpdates"
+        val key = "$enabled|$gps|$network|$fused|$passive|$fine"
+        val intervalKey = "$key|${if (fastUpdates) 1 else 0}"
         if (key != providersKey) {
             stopLocationUpdates()
             providersKey = key
+            intervalsKey = intervalKey
             if (enabled) {
                 requestProviders(fine, gps, network, fused, passive)
             }
+        } else if (enabled && intervalKey != intervalsKey) {
+            // Only the fix rate changed (navigation starts or stops). Ask again
+            // with the same listener: Android replaces the request in place and
+            // the satellite callback stays registered. Removing and adding GNSS
+            // listeners at once can deadlock Android's location service.
+            intervalsKey = intervalKey
+            updateIntervals(fine, gps, network, fused, passive)
+        } else if (!enabled) {
+            intervalsKey = intervalKey
         }
 
         if (!enabled) {
@@ -252,6 +264,23 @@ class LocationEngine(private val context: Context) {
         bestLastKnown()?.let { onLocation(it) }
     }
 
+    /** Replaces the active requests with a new fix rate, without stopping GNSS. */
+    @SuppressLint("MissingPermission")
+    private fun updateIntervals(
+        fine: Boolean,
+        gps: Boolean,
+        network: Boolean,
+        fused: Boolean,
+        passive: Boolean
+    ) {
+        val fixMs = if (fastUpdates) 1_000L else 3_000L
+        val netMs = if (fastUpdates) 3_000L else 10_000L
+        if (gps && fine) requestProvider(LocationManager.GPS_PROVIDER, fixMs)
+        else if (fused) requestProvider(LocationManager.FUSED_PROVIDER, fixMs)
+        if (network) requestProvider(LocationManager.NETWORK_PROVIDER, netMs)
+        if (passive) requestProvider(LocationManager.PASSIVE_PROVIDER, 5_000L)
+    }
+
     @SuppressLint("MissingPermission")
     private fun requestProvider(provider: String, intervalMs: Long) {
         try {
@@ -269,6 +298,7 @@ class LocationEngine(private val context: Context) {
         runCatching { locationManager.unregisterGnssStatusCallback(gnssCallback) }
         runCatching { locationManager.removeUpdates(locationListener) }
         providersKey = ""
+        intervalsKey = ""
         satellites = 0
     }
 
