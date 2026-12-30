@@ -1030,7 +1030,7 @@ private fun SettingsDialog(
                         color = if (selected) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
                         } else {
-                            Color.White.copy(alpha = 0.06f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
                         },
                         contentColor = if (selected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -2182,7 +2182,7 @@ private fun OfflineFileRow(
     Surface(
         modifier = Modifier.padding(top = 8.dp).fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.75f)
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
         Text(item.info.name, style = MaterialTheme.typography.titleSmall)
@@ -2547,10 +2547,9 @@ private fun MapControls(
     onZoomOut: () -> Unit,
     onLocate: () -> Unit
 ) {
-    val dark = isDarkColors()
-    val locateColor = if (dark) Color(0xFF64B5F6) else Color(0xFF1565C0)
-    val zoomInColor = if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
-    val zoomOutColor = if (dark) Color(0xFFFFB74D) else Color(0xFFD84315)
+    val locateColor = MaterialTheme.colorScheme.primary
+    val zoomInColor = MaterialTheme.colorScheme.primary
+    val zoomOutColor = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable
     fun buttons() {
         FluentMapButton(
