@@ -66,7 +66,9 @@ jobs:
           disk-size: 6144M
           disable-animations: true
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          # The Android 15 image does not get a working DNS server from the emulator
+          # network, so give it one for the GitHub downloads and update check.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -dns-server 8.8.8.8,1.1.1.1
           script: bash .github/scripts/run-release-emulator-tests.sh
 
       - name: Upload release emulator artifacts
