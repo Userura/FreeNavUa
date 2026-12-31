@@ -178,7 +178,7 @@ class BackgroundAlertEmulatorTest {
             runCatching { device.pressHome() }
             waitFor(15_000, "app closed (launcher on screen)") { !isAppResumed() }
             // Real scheduling: setEnabled puts the alarm into AlarmManager (+2 s).
-            BackgroundAlerts.testFetch = { airAlertReport }
+            prefs.edit().putString("background_alerts_test_report", airAlertReport).commit()
             BackgroundAlerts.setEnabled(context, true)
             val alarms = String(shellOut("dumpsys alarm"))
             val alarmLines = alarms.lines().filter { it.contains(PKG) }
@@ -206,7 +206,6 @@ class BackgroundAlertEmulatorTest {
             Thread.sleep(2_500)
             capture("screen-alert-alarm-notification.png")
         } finally {
-            BackgroundAlerts.testFetch = null
             shellOut("cmd statusbar collapse")
             runCatching { BackgroundAlerts.setEnabled(context, false) }
             runCatching { device.pressHome() }
@@ -255,6 +254,8 @@ class BackgroundAlertEmulatorTest {
         prefs.edit()
             .putBoolean(BackgroundAlerts.KEY_ENABLED, false)
             .putString("background_alerts_last_key", "")
+            .remove("background_alerts_test_report")
+            .remove("background_alerts_test_delay_ms")
             .commit()
     }
 

@@ -21,6 +21,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import ua.freenav.app.BuildConfig
 import ua.freenav.app.MainActivity
 import ua.freenav.app.R
 import java.util.concurrent.Executors
@@ -38,6 +39,9 @@ object BackgroundAlerts {
     const val PREFS = "freenav"
     const val KEY_ENABLED = "background_alerts_enabled"
     private const val KEY_LAST = "background_alerts_last_key"
+    // Emulator tests only (debug builds): saved test report and first-check delay.
+    private const val KEY_TEST_REPORT = "background_alerts_test_report"
+    private const val KEY_TEST_DELAY = "background_alerts_test_delay_ms"
     private const val ACTION_CHECK = "ua.freenav.app.action.CHECK_ALERTS"
     private const val INTERVAL_MS = 15 * 60_000L
     private const val NETWORK_TIMEOUT_MS = 4000L
@@ -52,10 +56,6 @@ object BackgroundAlerts {
 
     @Volatile
     private var index: DistrictIndex? = null
-
-    /** Emulator test hook: replaces the server report in the alarm path; null in the app. */
-    @Volatile
-    internal var testFetch: (() -> String)? = null
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -100,7 +100,7 @@ object BackgroundAlerts {
             .putString(KEY_LAST, "")
             .apply()
         if (enabled) {
-            schedule(app, System.currentTimeMillis() + 2000L)
+            schedule(app, System.currentTimeMillis() + firstDelayMs(app))
         } else {
             cancelAlarm(app)
             NotificationManagerCompat.from(app).cancel(NOTIFICATION_ID)
@@ -137,7 +137,7 @@ object BackgroundAlerts {
     /** Runs one check. Called from AlertReceiver on a worker thread. */
     fun runCheck(
         context: Context,
-        fetchMarkdown: () -> String = { testFetch?.invoke() ?: AlertApi.fetch(timeoutMs = 6000) },
+        fetchMarkdown: () -> String = { testReport(context) ?: AlertApi.fetch(timeoutMs = 6000) },
     ) {
         val app = context.applicationContext
         if (!isEnabled(app)) return
@@ -167,6 +167,21 @@ object BackgroundAlerts {
         } catch (_: Exception) {
             // No network or a bad answer: the next alarm tries again.
         }
+    }
+
+    /** Emulator tests only (debug builds): a saved report replaces the server answer. */
+    private fun testReport(context: Context): String? {
+        if (!BuildConfig.DEBUG) return null
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TEST_REPORT, null)
+    }
+
+    /** Delay before the first check; emulator tests (debug builds) can make it longer. */
+    private fun firstDelayMs(context: Context): Long {
+        if (!BuildConfig.DEBUG) return 2000L
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_TEST_DELAY, 2000L)
+        return saved.coerceIn(2000L, 120_000L)
     }
 
     private fun hasLocationPermission(context: Context): Boolean {
