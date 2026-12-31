@@ -12,6 +12,24 @@ echo "driver install exit=$?"
 adb install -r -t release-test/build/outputs/apk/androidTest/debug/release-test-debug-androidTest.apk
 echo "test install exit=$?"
 
+# Prepare the debug app prefs while its process is not running: a fixed alert report
+# (Kyiv) and a 30 s delay before the first check, so the test can kill the app first.
+adb shell pm clear ua.freenav.app
+adb shell "run-as ua.freenav.app mkdir -p /data/user/0/ua.freenav.app/shared_prefs"
+PREFS_XML='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
+<map>
+    <boolean name="background_alerts_enabled" value="false" />
+    <long name="background_alerts_test_delay_ms" value="30000" />
+    <string name="background_alerts_test_report">## 3. CURRENT WARNING STATUS
+
+**Kyiv (Київ)** — air raid alert in effect since 12:35. Alert level: yellow (drone level).</string>
+</map>'
+PREFS_B64=$(printf '%s' "$PREFS_XML" | base64 -w0)
+adb shell "run-as ua.freenav.app sh -c 'echo $PREFS_B64 | base64 -d > /data/user/0/ua.freenav.app/shared_prefs/freenav.xml'"
+echo "== prepared prefs =="
+adb shell "run-as ua.freenav.app cat /data/user/0/ua.freenav.app/shared_prefs/freenav.xml"
+echo "== prefs exit=$? =="
+
 adb logcat -c
 timeout -k 15 900 adb shell am instrument -w \
   -e class ua.freenav.app.releasetest.BackgroundAlarmColdStartTest \

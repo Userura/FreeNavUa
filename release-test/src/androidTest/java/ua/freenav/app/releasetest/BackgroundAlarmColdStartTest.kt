@@ -1,7 +1,6 @@
 package ua.freenav.app.releasetest
 
 import android.os.ParcelFileDescriptor
-import android.util.Base64
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,15 +37,20 @@ class BackgroundAlarmColdStartTest {
 
     @Test
     fun alarmStartsKilledAppAndPostsNotification() {
-        // Long enough to close the app and kill its process before the alarm fires.
-        val delayMs = 30_000L
         shellOut("cmd statusbar collapse")
-        shellOut("pm clear $PKG")
         grantPermissions()
         addTestLocationProviders()
         pushTestLocation()
         try {
-            writeTestPrefs(delayMs)
+            // The run script writes the test prefs before the test starts: a fixed
+            // alert report and a 30 s delay, so the app can be killed before the alarm.
+            val prepared = prefXml()
+            Log.i(TAG, "prepared prefs='$prepared'")
+            assertTrue(
+                "test prefs were not prepared: '$prepared'",
+                prepared.contains("background_alerts_test_delay_ms") &&
+                    prepared.contains("background_alerts_test_report")
+            )
             // Open the app and turn the switch on: this sets the alarm in AlarmManager.
             openApp()
             openAppSettingsDialog()
@@ -128,36 +132,8 @@ class BackgroundAlarmColdStartTest {
 
     // ---- App state prepared from outside the app process ----
 
-    /**
-     * Writes the app test prefs while the app is not running: the fixed alert report
-     * and a longer delay before the first check. The debug build reads them.
-     */
-    private fun writeTestPrefs(delayMs: Long) {
-        val xml = buildString {
-            append("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n")
-            append("<map>\n")
-            append("    <boolean name=\"background_alerts_enabled\" value=\"false\" />\n")
-            append("    <long name=\"background_alerts_test_delay_ms\" value=\"$delayMs\" />\n")
-            append("    <string name=\"background_alerts_test_report\">${xmlEscape(airAlertReport)}</string>\n")
-            append("</map>\n")
-        }
-        val b64 = Base64.encodeToString(xml.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        val dir = "/data/user/0/$PKG/shared_prefs"
-        val file = "$dir/freenav.xml"
-        val out = String(
-            shellOut("run-as $PKG sh -c 'mkdir -p $dir && echo $b64 | base64 -d > $file' 2>&1")
-        )
-        val written = prefXml()
-        Log.i(TAG, "write prefs out='$out' file='$written'")
-        assertTrue("test prefs were not written: out='$out' file='$written'", written.contains("background_alerts_test_delay_ms"))
-        assertTrue("test report was not written", written.contains("background_alerts_test_report"))
-    }
-
     private fun prefXml(): String =
-        String(shellOut("run-as $PKG cat shared_prefs/freenav.xml 2>/dev/null"))
-
-    private fun xmlEscape(text: String): String =
-        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        String(shellOut("run-as $PKG cat /data/user/0/$PKG/shared_prefs/freenav.xml"))
 
     /** True when the app's activity is in the foreground. */
     private fun isAppResumed(): Boolean =
