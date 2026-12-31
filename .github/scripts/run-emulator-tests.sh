@@ -11,10 +11,18 @@ adb emu geo fix 30.5234 50.4501
 if [ -n "${TEST_CLASS:-}" ]; then
   ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
     "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}"
+  status=$?
 else
-  ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+  # The smoke flow runs first, in its own instrumentation. The alert tests leave a
+  # mock test location in the system, and the alert tests also need a fresh process.
+  ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
+    "-Pandroid.testInstrumentationRunnerArguments.class=ua.freenav.app.EmulatorSmokeTest"
+  status=$?
+  ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
+    "-Pandroid.testInstrumentationRunnerArguments.class=ua.freenav.app.BackgroundAlertEmulatorTest"
+  alert_status=$?
+  if [ "$status" -eq 0 ]; then status=$alert_status; fi
 fi
-status=$?
 
 # Screenshots saved by the test inside the emulator.
 for f in $(adb shell ls /data/local/tmp/screen-*.png 2>/dev/null | tr -d '\r'); do
