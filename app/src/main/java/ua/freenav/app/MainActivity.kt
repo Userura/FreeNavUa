@@ -24,12 +24,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Must run before any MapView is created.
-        // Use Vulkan when the device supports it and it works. The Android 11 emulator
-        // reports Vulkan support but Vulkan crashes the map at startup, so use OpenGL there.
+        // Use Vulkan on real phones when the device supports it. On emulators use
+        // OpenGL: the Android 11 emulator crashes with Vulkan, and newer emulators
+        // draw the first map frame with Vulkan for minutes.
         val vulkanSupported = packageManager.hasSystemFeature(
             PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x400003
         )
-        val vulkan = vulkanSupported && !(Build.VERSION.SDK_INT == Build.VERSION_CODES.R && isEmulator())
+        val vulkan = vulkanSupported && !isEmulator()
         MapLibre.getInstance(
             this,
             null,
