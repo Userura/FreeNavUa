@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import ua.freenav.app.alerts.BackgroundAlerts
 import java.io.ByteArrayOutputStream
+import java.util.regex.Pattern
 
 /**
  * Emulator checks for background air alerts on the debug build:
@@ -66,7 +67,7 @@ class BackgroundAlertEmulatorTest {
             openApp()
             openAppSettingsDialog()
             clickBackgroundAlertsSwitch()
-            val deny = waitForAnyText(listOf("Don't allow", "Не дозволяти"), 20_000)
+            val deny = waitForPermissionDeny(20_000)
             assertTrue("notification permission dialog did not appear", deny != null)
             deny!!.click()
             waitText("Сповіщення вимкнені", 20_000)
@@ -341,16 +342,19 @@ class BackgroundAlertEmulatorTest {
         waitFor(timeoutMs, "text '$text'") { hasText(text) }
     }
 
-    private fun waitForAnyText(texts: List<String>, timeoutMs: Long): UiObject2? {
+    /** The "Don't allow" button of the system permission dialog, in any locale. */
+    private fun waitForPermissionDeny(timeoutMs: Long): UiObject2? {
+        val denyText = Pattern.compile("(?i)don.t allow|не дозволяти")
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
-            for (text in texts) {
-                val node = device.findObjects(By.text(text))
-                    .firstOrNull { it.visibleBounds.width() > 0 }
-                if (node != null) return node
-            }
-            dismissAnr()
-            Thread.sleep(500)
+            val byId = device.findObjects(
+                By.res("com.android.permissioncontroller:id/permission_deny_button")
+            ).firstOrNull { it.visibleBounds.width() > 0 }
+            if (byId != null) return byId
+            val byText = device.findObjects(By.text(denyText))
+                .firstOrNull { it.visibleBounds.width() > 0 }
+            if (byText != null) return byText
+            Thread.sleep(300)
         }
         return null
     }
