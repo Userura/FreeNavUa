@@ -205,7 +205,7 @@ class BackgroundAlarmColdStartTest {
 
     /** Opens the app and turns the "Тривоги у фоні" switch on in the settings dialog. */
     private fun openAppAndEnableViaUi() {
-        val uiTimeout = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) 45_000 else 120_000
+        val uiTimeout = if (Build.VERSION.SDK_INT == Build.VERSION_CODES.R) 45_000L else 120_000L
         openApp(uiTimeout)
         openAppSettingsDialog()
         pushTestLocation()
