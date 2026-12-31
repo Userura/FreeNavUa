@@ -81,10 +81,11 @@ class BackgroundAlertEmulatorTest {
             }
             Thread.sleep(1_000)
             capture("screen-alert-notif-settings.png")
-            device.pressBack()
-            waitText("Сповіщення вимкнені", 15_000)
+            // Back to the app and close its settings dialog for the next tests.
+            shellOut("am start -W -n $PKG/.MainActivity")
+            waitText("Закрити", 15_000)
             clickText("Закрити")
-            waitFor(10_000, "hint closed") { !hasText("Сповіщення вимкнені") }
+            waitFor(10_000, "settings closed") { !hasText("Закрити") }
         } finally {
             shellOut("cmd statusbar collapse")
             runCatching { device.pressHome() }
@@ -133,6 +134,8 @@ class BackgroundAlertEmulatorTest {
             runAlertCheck(airAlertReport)
             assertTrue("alert notification was not posted", waitNotification(15_000) != null)
             nm.cancel(NOTIFICATION_ID)
+            // The switch must start off when the app opens for the hint check.
+            resetAlertPrefs()
             setChannelEnabled(false)
             channelOff = true
             assertEquals(
@@ -308,8 +311,9 @@ class BackgroundAlertEmulatorTest {
         assertTrue("background alerts row not found", label != null)
         val y = label!!.visibleBounds.centerY()
         val all = switches()
+        // The switch of this row starts near the label; the previous row's switch is above it.
         val sw = all
-            .filter { kotlin.math.abs(it.visibleBounds.centerY() - y) < 150 }
+            .filter { it.visibleBounds.top >= label.visibleBounds.top - 50 }
             .minByOrNull { kotlin.math.abs(it.visibleBounds.centerY() - y) }
         android.util.Log.i(
             "FreeNavAlerts",
