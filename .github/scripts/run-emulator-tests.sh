@@ -13,10 +13,11 @@ if [ -n "${TEST_CLASS:-}" ]; then
     "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}"
   status=$?
 else
-  # The smoke flow runs first, in its own instrumentation. The alert tests leave a
-  # mock test location in the system, and the alert tests also need a fresh process.
+  # The alert tests and the location-off prompt check run here. The long smoke flow
+  # (launch, downloads, dark theme) needs a separate driver process and runs in the
+  # release emulator workflow; in the app process its UI tree stays stale on API 34.
   ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
-    "-Pandroid.testInstrumentationRunnerArguments.class=ua.freenav.app.EmulatorSmokeTest"
+    "-Pandroid.testInstrumentationRunnerArguments.class=ua.freenav.app.EmulatorSmokeTest#test3LocationOffPromptOnLaunch"
   status=$?
   ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
     "-Pandroid.testInstrumentationRunnerArguments.class=ua.freenav.app.BackgroundAlertEmulatorTest"
