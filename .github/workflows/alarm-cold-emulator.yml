@@ -2,6 +2,11 @@ name: Alarm cold start emulator test
 
 on:
   workflow_dispatch:
+    inputs:
+      api_levels:
+        description: 'JSON list of API levels to test'
+        required: false
+        default: '[29, 30, 31, 32]'
 
 concurrency:
   group: alarm-cold-emulator-${{ github.ref }}
@@ -15,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android 10, 11, 12 and 12L.
-        api_level: [29, 30, 31, 32]
+        # Android 10, 11, 12 and 12L by default.
+        api_level: ${{ fromJSON(inputs.api_levels) }}
     env:
       DATA_URL: https://github.com/Userura/freenav-data/releases/download/data/
       # The app is built for phones by default; the x86_64 emulator needs its own native libs.
@@ -51,6 +56,8 @@ jobs:
 
       - name: Cold-start alarm test on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          API_LEVEL: ${{ matrix.api_level }}
         with:
           api-level: ${{ matrix.api_level }}
           target: default
