@@ -5,5 +5,9 @@
         <package android:name="ua.freenav.app" />
     </queries>
 
+    <!-- LocationManager test providers for the alarm test on Android 10. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <application android:label="FreeNavUa release test" />
 </manifest>

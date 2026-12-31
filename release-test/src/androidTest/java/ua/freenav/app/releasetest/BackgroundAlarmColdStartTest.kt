@@ -1,6 +1,12 @@
 package ua.freenav.app.releasetest
 
+import android.content.Context
+import android.location.Criteria
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -86,7 +92,7 @@ class BackgroundAlarmColdStartTest {
             val startedAt = System.currentTimeMillis()
             var newPid = ""
             var notified = false
-            val end = System.currentTimeMillis() + 60_000
+            val end = System.currentTimeMillis() + 150_000
             while (System.currentTimeMillis() < end) {
                 pushTestLocation()
                 val pid = String(shellOut("pidof $PKG")).trim()
@@ -151,15 +157,42 @@ class BackgroundAlarmColdStartTest {
     }
 
     private fun addTestLocationProviders() {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            // Android 10 has no "cmd location providers" shell command, so the
+            // driver app adds the LocationManager test providers itself.
+            shellOut("appops set ${instrumentation.context.packageName} android:mock_location allow")
+            for (provider in TEST_PROVIDERS) {
+                runCatching { locationManager().removeTestProvider(provider) }
+                locationManager().addTestProvider(
+                    provider, false, true, false, false, true, true, true,
+                    Criteria.POWER_LOW, Criteria.ACCURACY_FINE
+                )
+                locationManager().setTestProviderEnabled(provider, true)
+            }
+            return
+        }
         shellOut("appops set com.android.shell android:mock_location allow")
-        for (provider in listOf("gps", "network")) {
+        for (provider in TEST_PROVIDERS) {
             shellOut("cmd location providers add-test-provider $provider")
             shellOut("cmd location providers set-test-provider-enabled $provider true")
         }
     }
 
     private fun pushTestLocation() {
-        for (provider in listOf("gps", "network")) {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            for (provider in TEST_PROVIDERS) {
+                val loc = Location(provider).apply {
+                    latitude = 50.4501
+                    longitude = 30.5234
+                    accuracy = 5f
+                    time = System.currentTimeMillis()
+                    elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                }
+                runCatching { locationManager().setTestProviderLocation(provider, loc) }
+            }
+            return
+        }
+        for (provider in TEST_PROVIDERS) {
             shellOut(
                 "cmd location providers set-test-provider-location $provider " +
                     "--location 50.4501,30.5234 --accuracy 5"
@@ -168,12 +201,25 @@ class BackgroundAlarmColdStartTest {
     }
 
     private fun removeTestLocationProviders() {
-        for (provider in listOf("gps", "network")) {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) {
+            for (provider in TEST_PROVIDERS) {
+                runCatching { locationManager().setTestProviderEnabled(provider, false) }
+                runCatching { locationManager().removeTestProvider(provider) }
+            }
+            runCatching {
+                shellOut("appops set ${instrumentation.context.packageName} android:mock_location default")
+            }
+            return
+        }
+        for (provider in TEST_PROVIDERS) {
             runCatching { shellOut("cmd location providers set-test-provider-enabled $provider false") }
             runCatching { shellOut("cmd location providers remove-test-provider $provider") }
         }
         runCatching { shellOut("appops set com.android.shell android:mock_location default") }
     }
+
+    private fun locationManager(): LocationManager =
+        instrumentation.context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     private fun openApp() {
         dismissAnr()
@@ -285,5 +331,6 @@ class BackgroundAlarmColdStartTest {
     private companion object {
         const val TAG = "FreeNavAlarm"
         const val PKG = "ua.freenav.app"
+        val TEST_PROVIDERS = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
     }
 }

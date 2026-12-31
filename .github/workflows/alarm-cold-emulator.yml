@@ -9,8 +9,14 @@ concurrency:
 
 jobs:
   alarm-cold:
+    name: Cold alarm on API ${{ matrix.api_level }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 10, 11, 12 and 12L.
+        api_level: [29, 30, 31, 32]
     env:
       DATA_URL: https://github.com/Userura/freenav-data/releases/download/data/
       # The app is built for phones by default; the x86_64 emulator needs its own native libs.
@@ -46,7 +52,7 @@ jobs:
       - name: Cold-start alarm test on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api_level }}
           target: default
           arch: x86_64
           profile: pixel_6
@@ -61,7 +67,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: alarm-cold-results
+          name: alarm-cold-results-api${{ matrix.api_level }}
           path: |
             screen-*.png
             logcat.txt
