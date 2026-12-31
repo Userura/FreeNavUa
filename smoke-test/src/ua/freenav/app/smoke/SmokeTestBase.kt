@@ -1,18 +1,23 @@
 package ua.freenav.app.smoke
 
+import android.app.Application
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 import java.io.ByteArrayOutputStream
 import java.util.regex.Pattern
 
@@ -23,17 +28,19 @@ import java.util.regex.Pattern
  * searches an address offline.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 abstract class SmokeTestBase {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
 
     @Test
-    fun launchCheckUpdatesDownloadMapAndSearch() {
+    fun test1LaunchCheckUpdatesDownloadMapAndSearch() {
         // Start the app under test with a shell command: the driver app does not
         // share a process with it, so UiAutomator talks to it like a real user.
         // In the debug run the test lives in the app itself, so this starts the
         // activity in the already instrumented process.
+        stopApp()
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
         // Silent test providers replace GPS and network: both stay on but send
@@ -57,11 +64,10 @@ abstract class SmokeTestBase {
      * search, route, start navigation, air alerts. Screenshots are screen-dark-*.
      */
     @Test
-    fun darkThemeNavigation() {
+    fun test2DarkThemeNavigation() {
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
         shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
-        shellOut("am force-stop ua.freenav.app")
-        Thread.sleep(2_000)
+        stopApp()
         shellOut("am start -W -n ua.freenav.app/.MainActivity")
         try {
             runDarkFlow()
@@ -76,13 +82,12 @@ abstract class SmokeTestBase {
      * at startup, show the "location off" dialog and offer the enable button.
      */
     @Test
-    fun locationOffPromptOnLaunch() {
+    fun test3LocationOffPromptOnLaunch() {
         shellOut("cmd location set-location-enabled false")
         try {
             shellOut("pm grant ua.freenav.app android.permission.ACCESS_FINE_LOCATION")
             shellOut("pm grant ua.freenav.app android.permission.ACCESS_COARSE_LOCATION")
-            shellOut("am force-stop ua.freenav.app")
-            Thread.sleep(2_000)
+            stopApp()
             shellOut("am start -W -n ua.freenav.app/.MainActivity")
             waitFor(90_000, "location off dialog") {
                 hasText("Геолокація вимкнена")
@@ -97,7 +102,7 @@ abstract class SmokeTestBase {
         } finally {
             // Restore the switch for the other tests in this run.
             shellOut("cmd location set-location-enabled true")
-            shellOut("am force-stop ua.freenav.app")
+            stopApp()
         }
     }
 
@@ -237,8 +242,7 @@ abstract class SmokeTestBase {
         // Real GPS and network are back; restart the app so it asks for them again.
         // Stop the app first: its GNSS status callback must be gone before the
         // test providers are removed, or the system location service can hang.
-        shellOut("am force-stop ua.freenav.app")
-        Thread.sleep(2_000)
+        stopApp()
         restoreRealLocationProviders()
         Thread.sleep(3_000)
         shellOut("am start -W -n ua.freenav.app/.MainActivity")
@@ -708,6 +712,27 @@ abstract class SmokeTestBase {
         )
     }
 
+    /**
+     * Stops the app under test. In the release run the driver app has its own
+     * process, so "am force-stop" stops only FreeNavUa. In the debug run the test
+     * runner shares the app process and "am force-stop" would kill the test too,
+     * so close the app's activities instead.
+     */
+    private fun stopApp() {
+        if (Application.getProcessName() == APP_PACKAGE) {
+            instrumentation.runOnMainSync {
+                val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+                for (stage in listOf(Stage.RESUMED, Stage.STARTED, Stage.PAUSED, Stage.CREATED)) {
+                    monitor.getActivitiesInStage(stage).toList().forEach { it.finish() }
+                }
+            }
+            Thread.sleep(1_500)
+        } else {
+            shellOut("am force-stop $APP_PACKAGE")
+            Thread.sleep(2_000)
+        }
+    }
+
     private fun shellOut(command: String): ByteArray {
         val pfd = instrumentation.uiAutomation.executeShellCommand(command)
         ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
@@ -721,5 +746,9 @@ abstract class SmokeTestBase {
     private fun capture(name: String) {
         val pfd = instrumentation.uiAutomation.executeShellCommand("screencap -p /data/local/tmp/$name")
         ParcelFileDescriptor.AutoCloseInputStream(pfd).use { it.readBytes() }
+    }
+
+    private companion object {
+        const val APP_PACKAGE = "ua.freenav.app"
     }
 }
