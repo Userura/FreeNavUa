@@ -2,6 +2,7 @@ package ua.freenav.app
 
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -23,9 +24,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Must run before any MapView is created.
-        // Use Vulkan when the device supports it; otherwise use OpenGL. Some emulators
-        // cannot use Vulkan, and the map crashes there at startup.
-        val vulkan = packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x400003)
+        // Use Vulkan when the device supports it and it works. The Android 11 emulator
+        // reports Vulkan support but Vulkan crashes the map at startup, so use OpenGL there.
+        val vulkanSupported = packageManager.hasSystemFeature(
+            PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x400003
+        )
+        val vulkan = vulkanSupported && !(Build.VERSION.SDK_INT == Build.VERSION_CODES.R && isEmulator())
         MapLibre.getInstance(
             this,
             null,
@@ -48,5 +52,13 @@ class MainActivity : ComponentActivity() {
                 MapScreen(viewModel)
             }
         }
+    }
+
+    /** True on an Android emulator (goldfish/ranchu hardware or generic fingerprint). */
+    private fun isEmulator(): Boolean {
+        val hardware = Build.HARDWARE.lowercase()
+        val fingerprint = Build.FINGERPRINT.lowercase()
+        return hardware.contains("goldfish") || hardware.contains("ranchu") ||
+            fingerprint.startsWith("generic") || fingerprint.contains("emulator")
     }
 }
