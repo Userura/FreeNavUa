@@ -7,7 +7,13 @@ set +e
 adb emu geo fix 30.5234 50.4501
 
 # Only the app module: ":release-test" has its own emulator workflow.
-./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+# With TEST_CLASS set (workflow_dispatch input), run only that test class.
+if [ -n "${TEST_CLASS:-}" ]; then
+  ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}" \
+    "-Pandroid.testInstrumentationRunnerArguments.class=${TEST_CLASS}"
+else
+  ./gradlew --no-daemon :app:connectedDebugAndroidTest "-PdataUrl=${DATA_URL}" "-Pabi=${ABI}"
+fi
 status=$?
 
 # Screenshots saved by the test inside the emulator.

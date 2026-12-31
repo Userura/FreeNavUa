@@ -5,6 +5,11 @@ on:
     branches: [ main ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      test_class:
+        description: 'Run only this test class (empty = all tests)'
+        required: false
+        default: ''
 
 concurrency:
   group: emulator-${{ github.ref }}
@@ -48,6 +53,8 @@ jobs:
 
       - name: Instrumented test on emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_CLASS: ${{ inputs.test_class }}
         with:
           api-level: 34
           target: default

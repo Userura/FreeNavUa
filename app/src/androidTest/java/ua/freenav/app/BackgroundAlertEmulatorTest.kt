@@ -298,14 +298,28 @@ class BackgroundAlertEmulatorTest {
         scrollToText("Тривоги у фоні")
     }
 
-    /** Taps the "Тривоги у фоні" switch on the right side of its row. */
+    /** Taps the "Тривоги у фоні" switch in the same row as its label. */
     private fun clickBackgroundAlertsSwitch() {
         scrollToText("Тривоги у фоні")
         val label = device.findObjects(By.text("Тривоги у фоні"))
             .filter { it.visibleBounds.width() > 0 }
             .minByOrNull { it.visibleBounds.top }
         assertTrue("background alerts row not found", label != null)
-        device.click(device.displayWidth - 130, label!!.visibleBounds.centerY())
+        val y = label!!.visibleBounds.centerY()
+        val all = switches()
+        val sw = all
+            .filter { kotlin.math.abs(it.visibleBounds.centerY() - y) < 150 }
+            .minByOrNull { kotlin.math.abs(it.visibleBounds.centerY() - y) }
+        android.util.Log.i(
+            "FreeNavAlerts",
+            "alert row label=${label.visibleBounds} switches=" +
+                all.joinToString { "${it.className} ${it.visibleBounds} checked=${it.isChecked}" }
+        )
+        if (sw == null) {
+            capture("screen-alert-row.png")
+            throw AssertionError("background alerts switch not found")
+        }
+        sw.click()
     }
 
     private fun hasText(text: String): Boolean = device.findObjects(By.text(text)).isNotEmpty()
