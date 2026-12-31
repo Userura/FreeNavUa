@@ -142,11 +142,14 @@ class BackgroundAlarmColdStartTest {
             append("</map>\n")
         }
         val b64 = Base64.encodeToString(xml.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        shellOut(
-            "run-as $PKG sh -c 'mkdir -p shared_prefs && echo $b64 | base64 -d > shared_prefs/freenav.xml'"
+        val dir = "/data/user/0/$PKG/shared_prefs"
+        val file = "$dir/freenav.xml"
+        val out = String(
+            shellOut("run-as $PKG sh -c 'mkdir -p $dir && echo $b64 | base64 -d > $file' 2>&1")
         )
         val written = prefXml()
-        assertTrue("test prefs were not written: $written", written.contains("background_alerts_test_delay_ms"))
+        Log.i(TAG, "write prefs out='$out' file='$written'")
+        assertTrue("test prefs were not written: out='$out' file='$written'", written.contains("background_alerts_test_delay_ms"))
         assertTrue("test report was not written", written.contains("background_alerts_test_report"))
     }
 
