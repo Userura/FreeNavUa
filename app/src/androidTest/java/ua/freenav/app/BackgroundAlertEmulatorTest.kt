@@ -25,7 +25,8 @@ import java.util.regex.Pattern
  * Emulator checks for background air alerts on the debug build:
  * 1. a denied notification permission shows the hint with a settings button,
  * 2. a new alert posts a system notification on the HIGH channel,
- * 3. the "Тривоги" channel turned off shows the same hint.
+ * 3. the "Тривоги" channel turned off shows the same hint,
+ * 4. the AlarmManager alarm itself starts the check with the app closed.
  */
 @RunWith(AndroidJUnit4::class)
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
@@ -160,6 +161,83 @@ class BackgroundAlertEmulatorTest {
             removeTestLocationProviders()
             resetAlertPrefs()
         }
+    }
+
+    /**
+     * The real alarm path: the app is closed, AlarmManager holds the alarm,
+     * and AlertReceiver runs the check and posts the notification.
+     */
+    @Test
+    fun test4AlarmFiresWithAppClosed() {
+        grantLocation()
+        shellOut("pm grant $PKG android.permission.POST_NOTIFICATIONS")
+        addTestLocationProviders()
+        val pusher = startLocationPusher()
+        try {
+            // The app has no open screen: go to the launcher first.
+            runCatching { device.pressHome() }
+            waitFor(15_000, "app closed (launcher on screen)") { !isAppResumed() }
+            // Real scheduling: setEnabled puts the alarm into AlarmManager (+2 s).
+            BackgroundAlerts.testFetch = { airAlertReport }
+            BackgroundAlerts.setEnabled(context, true)
+            val alarms = String(shellOut("dumpsys alarm"))
+            val alarmLines = alarms.lines().filter { it.contains(PKG) }
+            android.util.Log.i("FreeNavAlerts", "alarms after enable: $alarmLines")
+            assertTrue("AlarmManager has no alarm for the app", alarmLines.isNotEmpty())
+            assertFalse("app must stay closed while waiting for the alarm", isAppResumed())
+            val startedAt = System.currentTimeMillis()
+            val posted = waitNotification(60_000)
+            android.util.Log.i(
+                "FreeNavAlerts", "alarm notification after ${System.currentTimeMillis() - startedAt} ms"
+            )
+            assertTrue("alarm did not post the alert notification", posted != null)
+            assertEquals("Повітряна тривога", posted!!.notification.extras.getCharSequence("android.title")?.toString())
+            assertEquals("Ваш район: Київ, Київ.", posted.notification.extras.getCharSequence("android.text")?.toString())
+            assertEquals(CHANNEL_ID, posted.notification.channelId)
+            waitFor(10_000, "alert key saved by the alarm check") {
+                prefs.getString("background_alerts_last_key", "") == "Київ|Київ|AIR"
+            }
+            // The check sets the next alarm 15 minutes ahead.
+            val nextAlarms = String(shellOut("dumpsys alarm")).lines().filter { it.contains(PKG) }
+            android.util.Log.i("FreeNavAlerts", "alarms after check: $nextAlarms")
+            assertTrue("next alarm was not scheduled", nextAlarms.isNotEmpty())
+            assertFalse("app must stay closed after the alarm", isAppResumed())
+            shellOut("cmd statusbar expand-notifications")
+            Thread.sleep(2_500)
+            capture("screen-alert-alarm-notification.png")
+        } finally {
+            BackgroundAlerts.testFetch = null
+            shellOut("cmd statusbar collapse")
+            runCatching { BackgroundAlerts.setEnabled(context, false) }
+            runCatching { device.pressHome() }
+            nm.cancel(NOTIFICATION_ID)
+            pusher.interrupt()
+            removeTestLocationProviders()
+            resetAlertPrefs()
+        }
+    }
+
+    /** True when the app's activity is in the foreground. */
+    private fun isAppResumed(): Boolean =
+        String(shellOut("dumpsys activity activities"))
+            .lines()
+            .any { it.contains("ResumedActivity") && it.contains(PKG) }
+
+    /** Pushes the Kyiv test position in the background during the alarm check. */
+    private fun startLocationPusher(): Thread {
+        val t = Thread {
+            while (!Thread.currentThread().isInterrupted) {
+                runCatching { pushTestLocation() }
+                try {
+                    Thread.sleep(300)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }
+        t.isDaemon = true
+        t.start()
+        return t
     }
 
     // ---- Alert check with a fixed report ----

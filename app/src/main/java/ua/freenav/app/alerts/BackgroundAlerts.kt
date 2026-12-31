@@ -53,6 +53,10 @@ object BackgroundAlerts {
     @Volatile
     private var index: DistrictIndex? = null
 
+    /** Emulator test hook: replaces the server report in the alarm path; null in the app. */
+    @Volatile
+    internal var testFetch: (() -> String)? = null
+
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
 
@@ -133,7 +137,7 @@ object BackgroundAlerts {
     /** Runs one check. Called from AlertReceiver on a worker thread. */
     fun runCheck(
         context: Context,
-        fetchMarkdown: () -> String = { AlertApi.fetch(timeoutMs = 6000) },
+        fetchMarkdown: () -> String = { testFetch?.invoke() ?: AlertApi.fetch(timeoutMs = 6000) },
     ) {
         val app = context.applicationContext
         if (!isEnabled(app)) return
