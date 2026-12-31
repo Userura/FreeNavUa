@@ -77,7 +77,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("org.maplibre.gl:android-sdk:13.8.1")
+    // Multi-backend build: Vulkan when it works, OpenGL on devices and emulators where it does not.
+    implementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.8.1")
     implementation("androidx.car.app:app:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 

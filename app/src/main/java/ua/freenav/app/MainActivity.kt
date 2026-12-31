@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.maplibre.android.MapLibre
+import org.maplibre.android.RenderingEngine
 import ua.freenav.app.ui.MapScreen
 import ua.freenav.app.ui.NavViewModel
 import ua.freenav.app.ui.theme.FreeNavUaTheme
@@ -19,7 +20,12 @@ import ua.freenav.app.ui.theme.FreeNavUaTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Must run before any MapView is created.
+        // Must run before MapLibre.getInstance() and MapView creation.
+        // Vulkan is the default when the device supports it; some emulators do not,
+        // and the map crashes there, so use OpenGL for them.
+        if (!RenderingEngine.isVulkanSupported(this)) {
+            RenderingEngine.setCurrentType(RenderingEngine.Type.OPENGL)
+        }
         MapLibre.getInstance(this)
         enableEdgeToEdge()
         setContent {
