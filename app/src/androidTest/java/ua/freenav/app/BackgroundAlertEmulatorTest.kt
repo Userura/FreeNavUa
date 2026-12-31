@@ -82,7 +82,7 @@ class BackgroundAlertEmulatorTest {
             Thread.sleep(1_000)
             capture("screen-alert-notif-settings.png")
             // Back to the app and close its settings dialog for the next tests.
-            shellOut("am start -W -n $PKG/.MainActivity")
+            device.pressBack()
             waitText("Закрити", 15_000)
             clickText("Закрити")
             waitFor(10_000, "settings closed") { !hasText("Закрити") }
