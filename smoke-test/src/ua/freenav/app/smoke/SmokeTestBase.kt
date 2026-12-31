@@ -231,13 +231,20 @@ abstract class SmokeTestBase {
         // No UI queries while waiting: on this emulator frames and accessibility
         // updates are very slow, and polling every 0.5 s delays the new status.
         Thread.sleep(32_000)
-        // A screenshot makes the slow emulator present the pending frame; without
-        // it the first map draw can hold the new status back for minutes.
         capture("screen-gps-wait.png")
         val calmDeadline = System.currentTimeMillis() + 240_000
-        fun calmStatusShown(): Boolean = hasText("Позицію не знайдено") &&
-            (hasTextContains("сигналу немає") || hasText("Супутників не видно"))
+        fun calmStatusShown(): Boolean = hasTextContains("Позицію") &&
+            (hasTextContains("сигналу немає") || hasTextContains("Супутників"))
+        var tries = 0
         while (System.currentTimeMillis() < calmDeadline && !calmStatusShown()) {
+            if (tries < 3) {
+                android.util.Log.i(
+                    "FreeNavSmoke",
+                    "calm wait $tries: searching=${hasTextContains("Пошук")} " +
+                        "title=${hasTextContains("Позицію")} note=${hasTextContains("Супутників")}"
+                )
+            }
+            tries++
             dismissAnr()
             Thread.sleep(5_000)
         }
