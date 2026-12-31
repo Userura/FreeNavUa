@@ -267,6 +267,8 @@ class LocationEngine(private val context: Context) {
             if (!hasProvider(name)) return@mapNotNull null
             runCatching { locationManager.getLastKnownLocation(name) }.getOrNull()
         }
+            // A cached mock fix must not show as a rejected signal at launch.
+            .filter { !LocationCompat.isMock(it) }
             .filter { it.latitude.isFinite() && it.longitude.isFinite() }
             .filter { loc ->
                 val ageMs = now - loc.time
