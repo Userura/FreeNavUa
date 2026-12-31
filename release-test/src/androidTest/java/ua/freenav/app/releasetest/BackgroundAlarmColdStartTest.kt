@@ -44,7 +44,7 @@ class BackgroundAlarmColdStartTest {
         pushTestLocation()
         try {
             // The run script writes the test prefs before the test starts: a fixed
-            // alert report and a 90 s delay, so the app can be killed before the alarm.
+            // alert report and a 60 s delay, so the app can be killed before the alarm.
             val prepared = prefXml()
             Log.i(TAG, "prepared prefs='$prepared'")
             assertTrue(
@@ -99,7 +99,8 @@ class BackgroundAlarmColdStartTest {
             val startedAt = System.currentTimeMillis()
             var newPid = ""
             var notified = false
-            val end = System.currentTimeMillis() + 150_000
+            // Inexact alarms can be delivered up to ~30 s late on Android 11+.
+            val end = System.currentTimeMillis() + 240_000
             while (System.currentTimeMillis() < end) {
                 pushTestLocation()
                 val pid = String(shellOut("pidof $PKG")).trim()

@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -38,6 +39,7 @@ import java.util.concurrent.TimeUnit
 object BackgroundAlerts {
     const val PREFS = "freenav"
     const val KEY_ENABLED = "background_alerts_enabled"
+    private const val LOG_TAG = "FreeNavAlerts"
     private const val KEY_LAST = "background_alerts_last_key"
     // Emulator tests only (debug builds): saved test report and first-check delay.
     private const val KEY_TEST_REPORT = "background_alerts_test_report"
@@ -147,9 +149,18 @@ object BackgroundAlerts {
             // Check the server first: with no internet there is no reason to ask for a position.
             val markdown = fetchMarkdown()
             val alerts = SitrepParser.parse(markdown)
-            val idx = districtIndex(app) ?: return
-            val pos = freshPoint(app) ?: lastKnownPoint(app) ?: return
-            val raion = idx.find(pos.first, pos.second) ?: return
+            val idx = districtIndex(app) ?: run {
+                if (BuildConfig.DEBUG) Log.w(LOG_TAG, "check: no district index")
+                return
+            }
+            val pos = freshPoint(app) ?: lastKnownPoint(app) ?: run {
+                if (BuildConfig.DEBUG) Log.w(LOG_TAG, "check: no position")
+                return
+            }
+            val raion = idx.find(pos.first, pos.second) ?: run {
+                if (BuildConfig.DEBUG) Log.w(LOG_TAG, "check: no district for $pos")
+                return
+            }
             val item = AlertMatcher.match(listOf(raion), alerts).firstOrNull()
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val lastKey = prefs.getString(KEY_LAST, "").orEmpty()
@@ -161,11 +172,16 @@ object BackgroundAlerts {
                 return
             }
             if (!AlertNotify.shouldNotify(item, lastKey)) return
-            if (!notificationsEnabled(app)) return
+            if (!notificationsEnabled(app)) {
+                if (BuildConfig.DEBUG) Log.w(LOG_TAG, "check: notifications are off")
+                return
+            }
             notify(app, item)
             prefs.edit().putString(KEY_LAST, AlertNotify.key(item)).apply()
-        } catch (_: Exception) {
+            if (BuildConfig.DEBUG) Log.i(LOG_TAG, "check: notified ${AlertNotify.key(item)}")
+        } catch (e: Exception) {
             // No network or a bad answer: the next alarm tries again.
+            if (BuildConfig.DEBUG) Log.w(LOG_TAG, "check failed: ${e.message}")
         }
     }
 

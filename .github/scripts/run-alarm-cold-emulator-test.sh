@@ -13,14 +13,14 @@ adb install -r -t release-test/build/outputs/apk/androidTest/debug/release-test-
 echo "test install exit=$?"
 
 # Prepare the debug app prefs while its process is not running: a fixed alert report
-# (Kyiv) and a 90 s delay before the first check, so the test can kill the app first
+# (Kyiv) and a 60 s delay before the first check, so the test can kill the app first
 # even on a slow emulator.
 adb shell pm clear ua.freenav.app
 adb shell "run-as ua.freenav.app mkdir -p /data/user/0/ua.freenav.app/shared_prefs"
 PREFS_XML='<?xml version="1.0" encoding="utf-8" standalone="yes" ?>
 <map>
     <boolean name="background_alerts_enabled" value="false" />
-    <long name="background_alerts_test_delay_ms" value="90000" />
+    <long name="background_alerts_test_delay_ms" value="60000" />
     <string name="background_alerts_test_report">## 3. CURRENT WARNING STATUS
 
 **Kyiv (Київ)** — air raid alert in effect since 12:35. Alert level: yellow (drone level).</string>
