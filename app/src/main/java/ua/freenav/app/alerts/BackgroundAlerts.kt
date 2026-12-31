@@ -110,7 +110,7 @@ object BackgroundAlerts {
     /** Sets the alarm again after a reboot or an app update. */
     fun rescheduleIfEnabled(context: Context) {
         val app = context.applicationContext
-        if (isEnabled(app)) schedule(app, System.currentTimeMillis() + 2000L) else cancelAlarm(app)
+        if (isEnabled(app)) schedule(app, System.currentTimeMillis() + firstDelayMs(app)) else cancelAlarm(app)
     }
 
     private fun alarmIntent(context: Context): PendingIntent {
@@ -338,6 +338,11 @@ class AlertReceiver : BroadcastReceiver() {
 /** Sets the alert alarm again after the phone restarts or the app is updated. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (BuildConfig.DEBUG && intent.action == "ua.freenav.app.action.TEST_ENABLE_ALERTS") {
+            // Emulator tests only (debug builds): turn alerts on without the UI.
+            BackgroundAlerts.setEnabled(context.applicationContext, true)
+            return
+        }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {

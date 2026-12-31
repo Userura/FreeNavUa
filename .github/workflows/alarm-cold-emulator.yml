@@ -7,6 +7,10 @@ on:
         description: 'JSON list of API levels to test'
         required: false
         default: '[29, 30, 31, 32]'
+      ram_size:
+        description: 'Emulator RAM size'
+        required: false
+        default: '4096M'
 
 concurrency:
   group: alarm-cold-emulator-${{ github.ref }}
@@ -63,7 +67,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_6
-          ram-size: 4096M
+          ram-size: ${{ inputs.ram_size }}
           disk-size: 6144M
           disable-animations: true
           emulator-boot-timeout: 900
