@@ -23,54 +23,54 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 
-// Black and yellow design: black surfaces, yellow accent, bold type, round shapes.
+// Black and dark orange design: black surfaces, dark orange accent, bold type, round shapes.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFFFC107),
+    primary = Color(0xFFE65100),
     onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFFFFE082),
-    onPrimaryContainer = Color(0xFF1A1400),
-    secondary = Color(0xFF5D5300),
+    primaryContainer = Color(0xFFFFDBC8),
+    onPrimaryContainer = Color(0xFF3D1800),
+    secondary = Color(0xFF8A4D24),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFF1B8),
-    onSecondaryContainer = Color(0xFF1C1800),
-    tertiary = Color(0xFF7A5C00),
+    secondaryContainer = Color(0xFFFFDCC4),
+    onSecondaryContainer = Color(0xFF2D1600),
+    tertiary = Color(0xFF7A3E00),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE3A3),
-    onTertiaryContainer = Color(0xFF261A00),
+    tertiaryContainer = Color(0xFFFFDBC9),
+    onTertiaryContainer = Color(0xFF2A1200),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFFFCF2),
-    onBackground = Color(0xFF1A1A1A),
-    surface = Color(0xFFFFFCF2),
-    onSurface = Color(0xFF1A1A1A),
-    surfaceVariant = Color(0xFFEDE4C6),
-    onSurfaceVariant = Color(0xFF4A4530),
-    outline = Color(0xFF7C7659),
-    outlineVariant = Color(0xFFD8CFAE),
-    surfaceDim = Color(0xFFEDE8D8),
-    surfaceBright = Color(0xFFFFFCF2),
+    background = Color(0xFFFFFCFA),
+    onBackground = Color(0xFF1F1A17),
+    surface = Color(0xFFFFFCFA),
+    onSurface = Color(0xFF1F1A17),
+    surfaceVariant = Color(0xFFF4E3D9),
+    onSurfaceVariant = Color(0xFF4E433C),
+    outline = Color(0xFF8A7265),
+    outlineVariant = Color(0xFFDCC7BA),
+    surfaceDim = Color(0xFFF1E8E2),
+    surfaceBright = Color(0xFFFFFCFA),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF9E8),
-    surfaceContainer = Color(0xFFFFF5DA),
-    surfaceContainerHigh = Color(0xFFFFF1CC),
-    surfaceContainerHighest = Color(0xFFFAECBE)
+    surfaceContainerLow = Color(0xFFFFF8F3),
+    surfaceContainer = Color(0xFFFFF2EA),
+    surfaceContainerHigh = Color(0xFFFDEBE0),
+    surfaceContainerHighest = Color(0xFFF7E4D8)
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFD600),
-    onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFF4A3F00),
-    onPrimaryContainer = Color(0xFFFFE57F),
-    secondary = Color(0xFFFFE169),
-    onSecondary = Color(0xFF2A2200),
-    secondaryContainer = Color(0xFF302900),
-    onSecondaryContainer = Color(0xFFFFE57F),
-    tertiary = Color(0xFFFFB300),
-    onTertiary = Color(0xFF1F1500),
-    tertiaryContainer = Color(0xFF4A3200),
-    onTertiaryContainer = Color(0xFFFFDDA6),
+    primary = Color(0xFFF57C00),
+    onPrimary = Color(0xFF1F1000),
+    primaryContainer = Color(0xFF5A2A00),
+    onPrimaryContainer = Color(0xFFFFDBC8),
+    secondary = Color(0xFFFFB68A),
+    onSecondary = Color(0xFF3A1A00),
+    secondaryContainer = Color(0xFF5A3418),
+    onSecondaryContainer = Color(0xFFFFDCC4),
+    tertiary = Color(0xFFFFB77C),
+    onTertiary = Color(0xFF3A1A00),
+    tertiaryContainer = Color(0xFF5A2F00),
+    onTertiaryContainer = Color(0xFFFFDDBB),
     error = Color(0xFFFF8A80),
     onError = Color(0xFF3A0000),
     errorContainer = Color(0xFF7A1212),
@@ -137,7 +137,7 @@ fun acrylicBottomPanelColor(): Color =
 fun acrylicDialogColor(): Color =
     MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.82f else 0.88f)
 
-/** Thin yellow edge, like the border of Windows 11 acrylic panels. */
+/** Thin dark orange edge, like the border of Windows 11 acrylic panels. */
 @Composable
 fun acrylicBorder(): BorderStroke =
     BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkColors()) 0.45f else 0.55f))
@@ -204,7 +204,7 @@ fun FreeNavUaTheme(
     content: @Composable () -> Unit
 ) {
     val darkTheme = themeMode.isDark(isSystemInDarkTheme())
-    // Fixed black and yellow palette: the phone wallpaper colors are not used.
+    // Fixed black and dark orange palette: the phone wallpaper colors are not used.
     val colors = if (darkTheme) DarkColors else LightColors
     MaterialTheme(
         colorScheme = colors,
