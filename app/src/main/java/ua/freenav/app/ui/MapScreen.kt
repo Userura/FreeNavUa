@@ -140,6 +140,9 @@ import java.util.Locale
 import kotlin.math.max
 
 private val UKRAINE_CENTER = LatLng(50.45, 30.52)
+// 3D view: buildings get height and the camera is tilted on close zooms.
+private const val TILT_3D = 50.0
+private const val TILT_MIN_ZOOM = 14.5
 
 @Composable
 fun MapScreen(viewModel: NavViewModel = viewModel()) {
@@ -265,7 +268,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var follow by rememberSaveable { mutableStateOf(true) }
     // True after the user sets the zoom by hand: following keeps that zoom.
     var userZoom by rememberSaveable { mutableStateOf(false) }
+    // 3D view is on by default: tilted camera and 3D buildings on close zooms.
+    var is3d by rememberSaveable { mutableStateOf(true) }
     var hasPermission by remember { mutableStateOf(viewModel.hasPermission()) }
+    // Camera position for a point: keeps the current bearing and tilts in 3D mode.
+    fun tiltedPosition(target: LatLng, zoom: Double, bearing: Double): CameraPosition =
+        CameraPosition.Builder()
+            .target(target)
+            .zoom(zoom)
+            .tilt(if (is3d && zoom >= TILT_MIN_ZOOM) TILT_3D else 0.0)
+            .bearing(bearing)
+            .build()
     // Centers the map on the user and turns following back on.
     val centerOnMe: () -> Unit = {
         follow = true
@@ -273,8 +286,12 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         val p = position
         val m = map
         if (p != null && m != null) {
-            val zoom = max((m.cameraPosition?.zoom ?: 15.0).toDouble(), 15.0)
-            m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom), 650)
+            val zoom = max(m.cameraPosition?.zoom ?: 15.0, 15.0)
+            val bearing = m.cameraPosition?.bearing ?: 0.0
+            m.animateCamera(
+                CameraUpdateFactory.newCameraPosition(tiltedPosition(LatLng(p.lat, p.lon), zoom, bearing)),
+                650
+            )
         }
     }
 
@@ -375,14 +392,16 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     }
 
     // Camera follows the user when "Слідувати" is on.
-    LaunchedEffect(position, follow) {
+    LaunchedEffect(position, follow, is3d) {
         val p = position ?: return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
         if (!follow) return@LaunchedEffect
-        val current = (m.cameraPosition?.zoom ?: 16.0).toDouble()
-        val zoom = if (userZoom) current else max(current, 15.0)
+        val current = m.cameraPosition
+        val curZoom = current?.zoom ?: 16.0
+        val zoom = if (userZoom) curZoom else max(curZoom, 15.0)
+        val bearing = current?.bearing ?: 0.0
         m.animateCamera(
-            CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), zoom),
+            CameraUpdateFactory.newCameraPosition(tiltedPosition(LatLng(p.lat, p.lon), zoom, bearing)),
             900
         )
     }
@@ -404,6 +423,9 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             isCompassEnabled = false
                             isAttributionEnabled = true
                             setAttributionMargins(12, 12, 12, 12)
+                            // 3D view: two-finger tilt and rotation.
+                            isTiltGesturesEnabled = true
+                            isRotateGesturesEnabled = true
                         }
                         // After a rotation the map comes back to the same place and zoom.
                         val cam = viewModel.savedCamera
@@ -411,6 +433,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         m.cameraPosition = CameraPosition.Builder()
                             .target(LatLng(cam.first, cam.second))
                             .zoom(cam.third)
+                            .tilt(if (is3d && cam.third >= TILT_MIN_ZOOM) TILT_3D else 0.0)
                             .build()
                         // Long press on the map sets the destination point.
                         m.addOnMapLongClickListener { latLng ->
@@ -904,8 +927,12 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             follow = true
                             userZoom = false
                             val p = position ?: return@Dashboard
-                            map?.animateCamera(
-                                CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lon), 16.5),
+                            val m = map
+                            val bearing = m?.cameraPosition?.bearing ?: 0.0
+                            m?.animateCamera(
+                                CameraUpdateFactory.newCameraPosition(
+                                    tiltedPosition(LatLng(p.lat, p.lon), 16.5, bearing)
+                                ),
                                 700
                             )
                         }
@@ -914,7 +941,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             }
         }
 
-        // Windows 11 style map controls: zoom in, zoom out, my location.
+        // Windows 11 style map controls: my location, 3D view, zoom in, zoom out.
         // In landscape they sit in a row under the search bar, clear of the bottom panel.
         MapControls(
             modifier = Modifier
@@ -925,6 +952,21 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             horizontal = landscape,
             follow = follow,
             hasPosition = position != null,
+            is3d = is3d,
+            onToggle3d = {
+                is3d = !is3d
+                val m = map ?: return@MapControls
+                val cur = m.cameraPosition
+                val curZoom = cur?.zoom ?: 0.0
+                // Turning 3D on at a country-wide zoom moves closer, where buildings are visible.
+                val zoom = if (is3d && curZoom < TILT_MIN_ZOOM + 0.5) 16.0 else curZoom
+                val target = cur?.target ?: UKRAINE_CENTER
+                val bearing = if (is3d) (cur?.bearing ?: 0.0) else 0.0
+                m.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(tiltedPosition(target, zoom, bearing)),
+                    450
+                )
+            },
             onZoomIn = {
                 val m = map ?: return@MapControls
                 userZoom = true
@@ -2858,6 +2900,8 @@ private fun MapControls(
     horizontal: Boolean = false,
     follow: Boolean,
     hasPosition: Boolean,
+    is3d: Boolean,
+    onToggle3d: () -> Unit,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
     onLocate: () -> Unit
@@ -2875,6 +2919,15 @@ private fun MapControls(
             enabled = hasPosition,
             active = follow,
             onClick = onLocate
+        )
+        FluentMapButton(
+            icon = R.drawable.ic_zoom_in,
+            text = "3D",
+            label = if (is3d) "Вигляд 3D: увімкнено" else "Вигляд 3D",
+            tag = "view_3d_btn",
+            color = locateColor,
+            active = is3d,
+            onClick = onToggle3d
         )
         FluentMapButton(
             icon = R.drawable.ic_zoom_in,
@@ -2907,7 +2960,8 @@ private fun FluentMapButton(
     color: Color,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    active: Boolean = false
+    active: Boolean = false,
+    text: String? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -2941,12 +2995,22 @@ private fun FluentMapButton(
                 .background(halo, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(24.dp)
-            )
+            if (text != null) {
+                Text(
+                    text = text,
+                    color = tint,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("${tag}_text")
+                )
+            } else {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
     }
 }

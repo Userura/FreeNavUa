@@ -217,16 +217,26 @@ class AddressIndex private constructor(
         return out
     }
 
-    /** House-number points inside a map viewport (for labels on the map). */
+    /**
+     * House-number points inside a map viewport (for labels on the map).
+     * The viewport is split into screen cells and each cell keeps one address,
+     * so labels are spread over the whole visible map instead of one street.
+     */
     fun addressesInBounds(
         latMin: Double,
         lonMin: Double,
         latMax: Double,
         lonMax: Double,
-        maxPoints: Int = 350
+        maxPoints: Int = 800
     ): List<MapAddress> {
         val out = ArrayList<MapAddress>()
         if (maxPoints <= 0) return out
+        val rows = 32
+        val cols = 20
+        val dLat = (latMax - latMin) / rows
+        val dLon = (lonMax - lonMin) / cols
+        if (dLat <= 0.0 || dLon <= 0.0) return out
+        val used = HashSet<Int>()
         for (sid in settlementsInBox(latMin, lonMin, latMax, lonMax)) {
             for (gi in groupsForSettlement(sid)) {
                 val start = groupStart[gi]
@@ -237,6 +247,9 @@ class AddressIndex private constructor(
                     if (lat < latMin || lat > latMax) continue
                     val lon = buf.getFloat(off + 4).toDouble()
                     if (lon < lonMin || lon > lonMax) continue
+                    val row = ((lat - latMin) / dLat).toInt().coerceIn(0, rows - 1)
+                    val col = ((lon - lonMin) / dLon).toInt().coerceIn(0, cols - 1)
+                    if (!used.add(row * cols + col)) continue
                     out.add(MapAddress(lat, lon, houseAtOffset(off + 8)))
                     if (out.size >= maxPoints) return out
                 }

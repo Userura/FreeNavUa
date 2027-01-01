@@ -316,7 +316,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         addressJob = viewModelScope.launch {
             val list = withContext(Dispatchers.IO) {
                 try {
-                    ensureSearchEngine().addressesInBounds(south, west, north, east, 300)
+                    ensureSearchEngine().addressesInBounds(south, west, north, east, 800)
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -920,7 +920,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val HEADLIGHT_PROMPT = "Увімкніть фари"
         private const val ALERT_POLL_MS = 60_000L
         private const val ALERT_CACHE_MS = 60_000L
-        private const val MAP_ADDRESS_MIN_ZOOM = 16.0
+        private const val MAP_ADDRESS_MIN_ZOOM = 15.0
         private const val ALERTS_UNAVAILABLE = "Тривоги недоступні: немає зв'язку з alerts.in.ua."
         private const val NO_ALERTS_IN_UKRAINE = "Тривог в Україні немає."
     }

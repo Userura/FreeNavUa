@@ -179,7 +179,8 @@ class MapController(private val context: Context) {
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(16, 9f),
+                        Expression.stop(15, 8f),
+                        Expression.stop(17, 10f),
                         Expression.stop(18, 11f),
                         Expression.stop(19.5, 13f)
                     )

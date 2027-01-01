@@ -271,7 +271,7 @@ class OfflineSearch(
     }
 
     /** House numbers of the visible map area for labels on the map. */
-    fun addressesInBounds(latMin: Double, lonMin: Double, latMax: Double, lonMax: Double, maxPoints: Int = 350): List<AddressIndex.MapAddress> =
+    fun addressesInBounds(latMin: Double, lonMin: Double, latMax: Double, lonMax: Double, maxPoints: Int = 800): List<AddressIndex.MapAddress> =
         addresses?.addressesInBounds(latMin, lonMin, latMax, lonMax, maxPoints) ?: emptyList()
 
     // ---- Address search ----
