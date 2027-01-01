@@ -11,8 +11,13 @@ adb shell getprop ro.product.cpu.abilist
 adb shell getprop ro.dalvik.vm.native.bridge
 adb shell getprop ro.build.version.release
 
-adb install -r -t release-apk/FreeNavUa-release.apk
-echo "release install exit=$?"
+if [ -f old-apk/FreeNavUa-old.apk ]; then
+  adb install -r -t old-apk/FreeNavUa-old.apk
+  echo "old release install exit=$?"
+else
+  adb install -r -t release-apk/FreeNavUa-release.apk
+  echo "release install exit=$?"
+fi
 adb install -r -t release-test/build/outputs/apk/debug/release-test-debug.apk
 echo "driver install exit=$?"
 adb install -r -t release-test/build/outputs/apk/androidTest/debug/release-test-debug-androidTest.apk

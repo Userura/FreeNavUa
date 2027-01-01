@@ -106,6 +106,74 @@ abstract class SmokeTestBase {
     }
 
     /**
+     * App update from the published data release: start from an older installed
+     * APK, check for updates, download the new APK with its hash check and
+     * confirm through the system installer.
+     */
+    @Test
+    fun test0AppUpdate() {
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_FINE_LOCATION")
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_COARSE_LOCATION")
+        stopApp()
+        shellOut("am start -W -n $APP_PACKAGE/.MainActivity")
+        try {
+            waitFor(90_000, "main screen for update test") {
+                device.findObjects(By.desc("Налаштування")).isNotEmpty()
+            }
+            val settings = device.findObject(By.desc("Налаштування"))
+            assertTrue("settings button not found", settings != null)
+            settings!!.click()
+            waitText("Налаштування", 20_000)
+            scrollToText("Перевірити оновлення", down = true)
+            clickText("Перевірити оновлення")
+            waitFor(60_000, "update offer") {
+                hasTextContains("Доступна версія") || hasText("У вас остання версія")
+            }
+            assertTrue(
+                "new version was not offered",
+                hasTextContains("Доступна версія")
+            )
+            Thread.sleep(1_500)
+            capture("screen-update-offer.png")
+            clickText("Завантажити оновлення")
+            waitFor(300_000, "update APK downloaded and verified") {
+                hasTextContains("готова до встановлення") || hasTextContains("Помилка:")
+            }
+            assertTrue("update download failed", !hasTextContains("Помилка:"))
+            Thread.sleep(1_500)
+            capture("screen-update-ready.png")
+            shellOut("appops set $APP_PACKAGE REQUEST_INSTALL_PACKAGES allow")
+            clickText("Встановити оновлення")
+            // The system installer can show one or two positive buttons.
+            val end = System.currentTimeMillis() + 180_000
+            var installed = false
+            while (System.currentTimeMillis() < end) {
+                val dump = shellOut("dumpsys package $APP_PACKAGE").decodeToString()
+                val code = Regex("versionCode=(\\d+)").find(dump)?.groupValues?.get(1)
+                if (code == "65") {
+                    installed = true
+                    break
+                }
+                for (label in listOf("Оновити", "Встановити", "Встановити все одно", "Усе одно встановити", "Все равно установить")) {
+                    val button = device.findObjects(By.text(label)).firstOrNull { it.isEnabled }
+                    if (button != null) {
+                        runCatching { button.click() }
+                        Thread.sleep(1_000)
+                        break
+                    }
+                }
+                Thread.sleep(1_500)
+            }
+            assertTrue("updated version 65 was not installed", installed)
+            Thread.sleep(2_000)
+            capture("screen-update-installed.png")
+        } catch (e: Throwable) {
+            capture("screen-update-fail.png")
+            throw e
+        }
+    }
+
+    /**
      * Route and headlight reminder: download the search data and the road graph,
      * find a destination, tap the explicit "Побудувати маршрут" button, start
      * navigation and check the "Увімкніть фари" reminder and its setting.
