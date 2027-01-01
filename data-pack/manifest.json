@@ -42,11 +42,12 @@
       "sha256": "43526b899e44274fc8e0eb04db49b403d548b1815cf119a944c6f97bcf8a555e"
     }
   ],
+  "updated": "2026-12-26",
   "app": {
-    "versionCode": 67,
-    "versionName": "0.23.31",
+    "versionCode": 68,
+    "versionName": "0.23.32",
     "file": "FreeNavUa.apk",
-    "size": 32026813,
-    "sha256": "0256892756cfe7af8b117a2641e4124cafc67df9d69a8937f53a57c926420f2f"
+    "size": 32078181,
+    "sha256": "146dd5a33c0627796a4059be4f67ced3789e1dc06e5782c26408e7d867b92c10"
   }
 }
