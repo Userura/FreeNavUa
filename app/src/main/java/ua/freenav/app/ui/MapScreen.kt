@@ -164,6 +164,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var showObd by rememberSaveable { mutableStateOf(false) }
     var showMaps by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showLocationDialog by rememberSaveable { mutableStateOf(false) }
     var showBackgroundLocationDialog by rememberSaveable { mutableStateOf(false) }
     var showNotificationDeniedDialog by rememberSaveable { mutableStateOf(false) }
@@ -1095,8 +1096,16 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 onToggleBackgroundAlerts = toggleBackgroundAlerts,
                 headlightReminder = headlightReminder,
                 onToggleHeadlightReminder = viewModel::setHeadlightReminder,
+                onOpenAbout = {
+                    showSettings = false
+                    showAbout = true
+                },
                 onDismiss = { showSettings = false }
             )
+        }
+
+        if (showAbout) {
+            AboutDialog(onDismiss = { showAbout = false })
         }
     }
 }
@@ -1116,6 +1125,7 @@ private fun SettingsDialog(
     onToggleBackgroundAlerts: (Boolean) -> Unit,
     headlightReminder: Boolean,
     onToggleHeadlightReminder: (Boolean) -> Unit,
+    onOpenAbout: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -1432,17 +1442,101 @@ private fun SettingsDialog(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Про застосунок", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenAbout,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("settings_about_btn")
+                    ) {
+                        Text("Відкрити")
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun AboutDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val repoUrl = "https://github.com/Userura/FreeNavUa"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = { Text("Про застосунок", style = MaterialTheme.typography.titleLarge) },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("close_about_btn")) {
+                Text("Закрити")
+            }
+        },
+        text = {
+            BlurBehind()
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    text = "Про додаток",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 8.dp)
+                    text = "FreeNavUa",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). Безкоштовно, без реклами, без облікових записів.",
+                    text = "Безкоштовний український офлайн-навігатор.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
                 )
+                Text(
+                    text = "Версія",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+                Text(
+                    text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("about_version")
+                )
+                Text(
+                    text = "Пакет",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    text = BuildConfig.APPLICATION_ID,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag("about_package")
+                )
+                Text(
+                    text = "Репозиторій",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("about_repo_link")
+                ) {
+                    Text(repoUrl, style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     )
