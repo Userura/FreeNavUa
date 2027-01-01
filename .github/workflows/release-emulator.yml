@@ -2,6 +2,11 @@ name: Release APK emulator test
 
 on:
   workflow_dispatch:
+    inputs:
+      test_class:
+        description: 'Run only this test class or method (empty = all tests)'
+        required: false
+        default: ''
 
 jobs:
   release-emulator:
@@ -56,6 +61,8 @@ jobs:
 
       - name: Instrumented test on emulator (release APK)
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_CLASS: ${{ inputs.test_class }}
         with:
           api-level: 35
           # Google APIs x86_64 images have ARM64 translation, so the arm64-only release APK can run.

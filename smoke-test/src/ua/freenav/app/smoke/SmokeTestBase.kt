@@ -34,6 +34,46 @@ abstract class SmokeTestBase {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
 
+    /**
+     * About screen: open Settings, tap "Про застосунок" and check that the
+     * dialog shows the app name, the installed version, the package name and
+     * the repository link.
+     */
+    @Test
+    fun test0AboutScreen() {
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_FINE_LOCATION")
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_COARSE_LOCATION")
+        stopApp()
+        shellOut("am start -W -n $APP_PACKAGE/.MainActivity")
+        try {
+            waitFor(90_000, "settings button on the main screen") {
+                device.findObjects(By.desc("Налаштування")).isNotEmpty()
+            }
+            val settings = device.findObject(By.desc("Налаштування"))
+            assertTrue("settings button not found", settings != null)
+            settings!!.click()
+            waitText("Налаштування", 20_000)
+            scrollToText("Про застосунок", down = true)
+            clickText("Відкрити")
+            waitFor(20_000, "About screen fields") {
+                hasText("FreeNavUa") && hasText("$APP_PACKAGE") &&
+                    hasText("https://github.com/Userura/FreeNavUa")
+            }
+            val dump = shellOut("dumpsys package $APP_PACKAGE").toString()
+            val versionName = Regex("versionName=(\\S+)").find(dump)?.groupValues?.get(1)
+            val versionCode = Regex("versionCode=(\\d+)").find(dump)?.groupValues?.get(1)
+            assertTrue("versionName not found in package dump", !versionName.isNullOrBlank())
+            assertTrue("versionCode not found in package dump", !versionCode.isNullOrBlank())
+            waitText("$versionName ($versionCode)", 10_000)
+            Thread.sleep(1_500)
+            capture("screen-about.png")
+            clickText("Закрити")
+        } catch (e: Throwable) {
+            capture("screen-about-fail.png")
+            throw e
+        }
+    }
+
     @Test
     fun test1LaunchCheckUpdatesDownloadMapAndSearch() {
         // Start the app under test with a shell command: the driver app does not
