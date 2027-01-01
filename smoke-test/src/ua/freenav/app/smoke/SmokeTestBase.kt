@@ -154,7 +154,7 @@ abstract class SmokeTestBase {
                     installed = true
                     break
                 }
-                for (label in listOf("Оновити", "Встановити", "Встановити все одно", "Усе одно встановити", "Все равно установить")) {
+                for (label in listOf("Update", "Install", "Install anyway", "Оновити", "Встановити", "Встановити все одно", "Усе одно встановити", "OK")) {
                     val button = device.findObjects(By.text(label)).firstOrNull { it.isEnabled }
                     if (button != null) {
                         runCatching { button.click() }
