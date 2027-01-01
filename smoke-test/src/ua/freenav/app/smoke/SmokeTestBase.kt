@@ -116,6 +116,8 @@ abstract class SmokeTestBase {
         shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_COARSE_LOCATION")
         stopApp()
         shellOut("am start -W -n $APP_PACKAGE/.MainActivity")
+        val initialDump = shellOut("dumpsys package $APP_PACKAGE").decodeToString()
+        val oldCode = Regex("versionCode=(\\d+)").find(initialDump)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         try {
             waitFor(90_000, "main screen for update test") {
                 device.findObjects(By.desc("Налаштування")).isNotEmpty()
@@ -150,7 +152,7 @@ abstract class SmokeTestBase {
             while (System.currentTimeMillis() < end) {
                 val dump = shellOut("dumpsys package $APP_PACKAGE").decodeToString()
                 val code = Regex("versionCode=(\\d+)").find(dump)?.groupValues?.get(1)
-                if (code == "65") {
+                if ((code?.toIntOrNull() ?: 0) > oldCode) {
                     installed = true
                     break
                 }
@@ -164,7 +166,7 @@ abstract class SmokeTestBase {
                 }
                 Thread.sleep(1_500)
             }
-            assertTrue("updated version 65 was not installed", installed)
+            assertTrue("updated version was not installed over $oldCode", installed)
             Thread.sleep(2_000)
             capture("screen-update-installed.png")
         } catch (e: Throwable) {

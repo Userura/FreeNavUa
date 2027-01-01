@@ -7,8 +7,8 @@ on:
         description: 'Run only this test class or method (empty = all tests)'
         required: false
         default: ''
-      old_run_id:
-        description: 'Artifact run id with an older release APK for the update test'
+      old_version:
+        description: 'Build and install an old APK for the update test, e.g. "64 0.23.28"'
         required: false
         default: ''
 
@@ -63,19 +63,14 @@ jobs:
           print('sha256 matches manifest')
           EOF
 
-      - name: Download older APK for update test
-        if: inputs.old_run_id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build older APK for update test
+        if: inputs.old_version != ''
         run: |
+          set -- ${{ inputs.old_version }}
           mkdir -p old-apk
-          art=$(curl -s -H "Authorization: token ${GH_TOKEN}" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${{ inputs.old_run_id }}/artifacts" \
-            | python3 -c "import json,sys; d=json.load(sys.stdin); print([a['id'] for a in d['artifacts'] if a['name']=='release-apk'][0])")
-          curl -sL -H "Authorization: token ${GH_TOKEN}" -o old-apk.zip \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${art}/zip"
-          unzip -q old-apk.zip -d old-apk
-          mv old-apk/app-release.apk old-apk/FreeNavUa-old.apk
+          ./gradlew --no-daemon :app:assembleRelease -Pabi=arm64-v8a \
+            "-PdataUrl=${DATA_URL}" "-PversionCode=$1" "-PversionName=$2"
+          cp app/build/outputs/apk/release/app-release.apk old-apk/FreeNavUa-old.apk
           ls -l old-apk
 
       - name: Instrumented test on emulator (release APK)

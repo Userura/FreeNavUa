@@ -12,8 +12,8 @@ android {
         applicationId = "ua.freenav.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 65
-        versionName = "0.23.29"
+        versionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull() ?: 66
+        versionName = (project.findProperty("versionName") as? String) ?: "0.23.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Base URL of the data server: -PdataUrl=https://example.org/freenav
         val dataUrl = (project.findProperty("dataUrl") as? String?)?.trim().orEmpty()
@@ -26,13 +26,22 @@ android {
         }
     }
 
+    signingConfigs {
+        create("stable") {
+            // The same key is used on every CI run, so updates install over the old app.
+            storeFile = rootProject.file("keystore/freenav-release.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Installed from a file, not from a store, so the debug key is enough.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 
