@@ -15,6 +15,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
@@ -22,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
+import kotlinx.coroutines.delay
+import java.util.Calendar
 
 // Black and dark orange design: black surfaces, dark orange accent, bold type, round shapes.
 private val LightColors = lightColorScheme(
@@ -184,12 +188,16 @@ private fun findDialogWindow(view: View): Window? {
 enum class ThemeMode(val key: String, val label: String, val description: String) {
     LIGHT("light", "Світла", "Завжди світле оформлення"),
     DARK("dark", "Темна", "Завжди темне оформлення"),
-    SYSTEM("system", "Автоматична", "Як на телефоні");
+    SYSTEM("system", "Автоматична", "Як на телефоні"),
+    TIME("time", "За часом", "Темна з 20:00 до 07:00"),
+    SENSOR("sensor", "За датчиком світла", "Темна, коли навколо темно");
 
-    fun isDark(systemDark: Boolean): Boolean = when (this) {
+    fun isDark(systemDark: Boolean, hour: Int = 12, sensorDark: Boolean = false): Boolean = when (this) {
         LIGHT -> false
         DARK -> true
         SYSTEM -> systemDark
+        TIME -> hour >= 20 || hour < 7
+        SENSOR -> sensorDark
     }
 
     companion object {
@@ -198,12 +206,26 @@ enum class ThemeMode(val key: String, val label: String, val description: String
     }
 }
 
+/** True when the chosen theme is dark. For "За часом" the hour is refreshed every minute. */
+@Composable
+fun rememberIsDarkTheme(themeMode: ThemeMode, sensorDark: Boolean = false): Boolean {
+    val systemDark = isSystemInDarkTheme()
+    val hour by produceState(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), themeMode) {
+        while (true) {
+            value = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            delay(60_000L)
+        }
+    }
+    return themeMode.isDark(systemDark, hour, sensorDark)
+}
+
 @Composable
 fun FreeNavUaTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    sensorDark: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = themeMode.isDark(isSystemInDarkTheme())
+    val darkTheme = rememberIsDarkTheme(themeMode, sensorDark)
     // Fixed black and dark orange palette: the phone wallpaper colors are not used.
     val colors = if (darkTheme) DarkColors else LightColors
     MaterialTheme(

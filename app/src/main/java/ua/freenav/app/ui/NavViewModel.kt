@@ -24,6 +24,7 @@ import ua.freenav.app.alerts.SitrepAlert
 import ua.freenav.app.alerts.SitrepParser
 import ua.freenav.app.car.CarNavBridge
 import ua.freenav.app.car.CarNavState
+import ua.freenav.app.data.Backup
 import ua.freenav.app.data.PlacesStore
 import ua.freenav.app.data.SavedPlace
 import ua.freenav.app.location.GeoPoint
@@ -118,14 +119,26 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     // ---- Saved places, recent searches and the house ahead ----
-    private val _savedPlaces = MutableStateFlow(PlacesStore.decodePlaces(prefs.getString(KEY_PLACES, "")))
+    private val _savedPlaces = MutableStateFlow(PlacesStore.decodePlaces(prefs.getString(KEY_PLACES, "").orEmpty()))
     val savedPlaces: StateFlow<List<SavedPlace>> = _savedPlaces.asStateFlow()
-    private val _history = MutableStateFlow(PlacesStore.decodeHistory(prefs.getString(KEY_HISTORY, "")))
+    private val _history = MutableStateFlow(PlacesStore.decodeHistory(prefs.getString(KEY_HISTORY, "").orEmpty()))
     val history: StateFlow<List<PlaceResult>> = _history.asStateFlow()
     private val _nextAddress = MutableStateFlow("")
     val nextAddress: StateFlow<String> = _nextAddress.asStateFlow()
     private var addressAheadAt: GeoPoint? = null
     private var addressAheadJob: Job? = null
+    private var pendingHomePlace: SavedPlace? = null
+
+    // ---- Voice (mute for a while, chosen voice) and ambient light for the theme ----
+    private val _voiceMuted = MutableStateFlow(false)
+    val voiceMuted: StateFlow<Boolean> = _voiceMuted.asStateFlow()
+    private var muteJob: Job? = null
+    private val _voiceChoices = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    val voiceChoices: StateFlow<List<Pair<String, String>>> = _voiceChoices.asStateFlow()
+    private val _voiceName = MutableStateFlow(prefs.getString(KEY_VOICE, "").orEmpty())
+    val voiceName: StateFlow<String> = _voiceName.asStateFlow()
+    private val _ambientDark = MutableStateFlow(false)
+    val ambientDark: StateFlow<Boolean> = _ambientDark.asStateFlow()
     private val _tripLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRIP_LOG, false))
     val tripLogEnabled: StateFlow<Boolean> = _tripLogEnabled.asStateFlow()
 
@@ -154,6 +167,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             engine.state.collect { s ->
                 val pos = effectivePosition(s)
                 _position.value = pos
+                val pendingHome = pendingHomePlace
+                if (pos != null && pendingHome != null) {
+                    pendingHomePlace = null
+                    if (!_routeState.value.navigating) openSavedPlace(pendingHome)
+                }
                 val gps = s.position
                 if (gps != null && _routeState.value.navigating) {
                     tracker?.onPosition(gps, System.currentTimeMillis(), s.speedMps * 3.6)
@@ -240,6 +258,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         searchJob?.cancel()
         addressJob?.cancel()
         addressAheadJob?.cancel()
+        muteJob?.cancel()
         offline.close()
         super.onCleared()
     }
@@ -471,7 +490,20 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     /** Builds a route to the saved place "Дім" (also used by the home screen widget). */
     fun navigateHome() {
         val home = _savedPlaces.value.firstOrNull { it.label.equals("Дім", ignoreCase = true) } ?: return
-        openSavedPlace(home)
+        if (engine.state.value.position != null) {
+            openSavedPlace(home)
+        } else {
+            // No GPS fix yet: keep the destination and build the route as soon as the fix arrives.
+            pendingHomePlace = home
+            _routeState.value = _routeState.value.copy(
+                query = home.label,
+                destination = GeoPoint(home.lat, home.lon),
+                destinationName = home.label,
+                searchResults = emptyList(),
+                suggestions = emptyList(),
+                error = ""
+            )
+        }
     }
 
     /** Keeps the last searched places, newest first, without duplicates. */
@@ -788,7 +820,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun promptHeadlights() {
-        if (_routeState.value.voiceEnabled) prompter.speak(HEADLIGHT_PROMPT)
+        speak(HEADLIGHT_PROMPT)
     }
 
     // ---- Air alerts on the route ----
@@ -877,11 +909,55 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         _routeState.value = _routeState.value.copy(voiceEnabled = enabled)
     }
 
+    /** Silences voice prompts for [minutes] minutes; text prompts stay on screen. */
+    fun muteVoiceFor(minutes: Int) {
+        muteJob?.cancel()
+        _voiceMuted.value = true
+        prompter.stop()
+        muteJob = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            _voiceMuted.value = false
+            muteJob = null
+        }
+    }
+
+    fun unmuteVoice() {
+        muteJob?.cancel()
+        muteJob = null
+        _voiceMuted.value = false
+    }
+
+    /** Saves the chosen TTS voice on the device; an empty name means the system voice. */
+    fun setVoiceName(name: String) {
+        if (_voiceName.value == name) return
+        _voiceName.value = name
+        prefs.edit().putString(KEY_VOICE, name).apply()
+        prompter.setPreferredVoice(name.ifBlank { null })
+    }
+
+    /** Starts the TTS engine when needed and lists its Ukrainian voices. */
+    fun loadVoiceChoices() {
+        ensurePrompter()
+        if (prompter.isReady()) _voiceChoices.value = prompter.voices()
+    }
+
+    fun setAmbientDark(dark: Boolean) {
+        if (_ambientDark.value != dark) _ambientDark.value = dark
+    }
+
+    private fun speak(text: String) {
+        if (_voiceMuted.value) return
+        if (_routeState.value.voiceEnabled) prompter.speak(text)
+    }
+
     private fun ensurePrompter() {
+        prompter.setPreferredVoice(_voiceName.value.ifBlank { null })
         // start() does nothing when the engine is running; after a failed start it tries again.
         prompter.start { ukrainian ->
             _routeState.value = _routeState.value.copy(voiceUkrainian = ukrainian)
+            _voiceChoices.value = prompter.voices()
         }
+        if (prompter.isReady()) _voiceChoices.value = prompter.voices()
     }
 
     // ---- Traffic lights and speed cameras ----
@@ -923,7 +999,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         val update = g.onPosition(position)
         val rs = _routeState.value
         if (!rs.navigating) return
-        if (rs.voiceEnabled && update.cue != null) prompter.speak(update.cue.text)
+        if (rs.voiceEnabled && update.cue != null) speak(update.cue.text)
         _routeState.value = rs.copy(guidance = update.state)
         if (update.state.arrived) finishTrip() else updateAddressAhead(position)
     }
@@ -988,6 +1064,41 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         BackgroundAlerts.setEnabled(app, enabled)
     }
 
+    // ---- Backup of settings and trips (the user picks the file location) ----
+
+    fun exportBackup(): String {
+        val keys = listOf("theme_mode", "headlight_reminder", "trip_log_enabled", "saved_places", "search_history")
+        val settings = LinkedHashMap<String, String>()
+        for (k in keys) {
+            val v = prefs.getString(k, null)
+            if (v != null) settings[k] = v
+        }
+        settings["voice_name"] = _voiceName.value
+        return Backup.encode(settings, _trips.value)
+    }
+
+    /** Restores settings and trips from backup text. Returns a message for the user. */
+    fun importBackup(text: String): String {
+        val data = Backup.decode(text) ?: return "Не вдалося прочитати копію: невідомий формат файлу"
+        val e = prefs.edit()
+        for ((k, v) in data.settings) e.putString(k, v)
+        e.apply()
+        _themeMode.value = ThemeMode.fromKey(prefs.getString(KEY_THEME, null))
+        _headlightReminder.value = prefs.getBoolean(KEY_HEADLIGHT, false)
+        _tripLogEnabled.value = prefs.getBoolean(KEY_TRIP_LOG, false)
+        _savedPlaces.value = PlacesStore.decodePlaces(prefs.getString(KEY_PLACES, "").orEmpty())
+        _history.value = PlacesStore.decodeHistory(prefs.getString(KEY_HISTORY, "").orEmpty())
+        _voiceName.value = prefs.getString(KEY_VOICE, "").orEmpty()
+        prompter.setPreferredVoice(_voiceName.value.ifBlank { null })
+        _trips.value = data.trips
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                synchronized(tripLock) { TripLog.save(app.filesDir, data.trips) }
+            }
+        }
+        return "Копію відновлено: місць ${_savedPlaces.value.size}, поїздок ${data.trips.size}"
+    }
+
     fun clearTrips() {
         if (_trips.value.isEmpty()) return
         viewModelScope.launch {
@@ -1034,6 +1145,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val KEY_HISTORY = "search_history"
         private const val MAX_SAVED = 30
         private const val MAX_HISTORY = 12
+        private const val KEY_VOICE = "voice_name"
         private const val ALERTS_UNAVAILABLE = "Тривоги недоступні: немає зв'язку з alerts.in.ua."
         private const val NO_ALERTS_IN_UKRAINE = "Тривог в Україні немає."
     }

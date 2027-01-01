@@ -16,6 +16,7 @@ class VoicePrompter(context: Context) {
     private var released = false
     private val pending = ArrayList<String>()
     private var callback: ((Boolean) -> Unit)? = null
+    private var preferredVoice: String? = null
 
     /** Starts the engine. [onReady] gets true when a Ukrainian voice is available. */
     fun start(onReady: (Boolean) -> Unit) {
@@ -46,12 +47,38 @@ class VoicePrompter(context: Context) {
             engine.setLanguage(Locale.getDefault())
         }
         engine.setSpeechRate(1.0f)
+        applyVoice()
         ready = true
         val queued = pending.toList()
         pending.clear()
         queued.forEach { speak(it) }
         callback?.invoke(ukrainian)
         callback = null
+    }
+
+    /** True when the engine is ready and can speak. */
+    fun isReady(): Boolean = ready
+
+    /** Remembers the voice chosen by the user; null means the system Ukrainian voice. */
+    fun setPreferredVoice(name: String?) {
+        preferredVoice = name?.takeIf { it.isNotBlank() }
+        if (ready) applyVoice()
+    }
+
+    /** Ukrainian voices installed on the device: (system name, readable label). */
+    fun voices(): List<Pair<String, String>> {
+        val list = runCatching { tts?.voices }.getOrNull().orEmpty()
+        return list
+            .filter { it.locale.language == "uk" }
+            .map { it.name to "${it.name} (${it.locale.displayName})" }
+            .sortedBy { it.second }
+    }
+
+    private fun applyVoice() {
+        val engine = tts ?: return
+        val name = preferredVoice ?: return
+        val voice = runCatching { engine.voices?.firstOrNull { it.name == name } }.getOrNull() ?: return
+        runCatching { engine.setVoice(voice) }
     }
 
     fun speak(text: String) {

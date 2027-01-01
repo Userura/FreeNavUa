@@ -128,6 +128,7 @@ import ua.freenav.app.route.RouteUiState
 import ua.freenav.app.trip.TripRecord
 import ua.freenav.app.ui.theme.BlurBehind
 import ua.freenav.app.ui.theme.ThemeMode
+import ua.freenav.app.ui.theme.rememberIsDarkTheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import ua.freenav.app.ui.theme.acrylicBorder
 import ua.freenav.app.ui.theme.acrylicDialogColor
@@ -167,7 +168,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val savedPlaces by viewModel.savedPlaces.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     val nextAddress by viewModel.nextAddress.collectAsStateWithLifecycle()
-    val darkTheme = themeMode.isDark(isSystemInDarkTheme())
+    val voiceMuted by viewModel.voiceMuted.collectAsStateWithLifecycle()
+    val voiceChoices by viewModel.voiceChoices.collectAsStateWithLifecycle()
+    val voiceName by viewModel.voiceName.collectAsStateWithLifecycle()
+    val ambientDark by viewModel.ambientDark.collectAsStateWithLifecycle()
+    val darkTheme = rememberIsDarkTheme(themeMode, ambientDark)
     // Landscape (phone on a car holder): lists and the bottom panel get shorter,
     // so the map keeps its visible area.
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -256,6 +261,34 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             enableBackgroundAlerts()
         }
     }
+    // Backup: the system file picker lets the user choose where to save or what to open.
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(viewModel.exportBackup().toByteArray(Charsets.UTF_8))
+                } != null
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (ok) "Копію збережено" else "Не вдалося зберегти файл",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            }.getOrNull()
+            val message = if (text == null) "Не вдалося прочитати файл" else viewModel.importBackup(text)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
     val openObd = {
         btDenied = false
         if (Build.VERSION.SDK_INT >= 31 &&
@@ -327,6 +360,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 }
             }
         }
+    }
+
+    // Load the list of Ukrainian TTS voices when the settings dialog opens.
+    LaunchedEffect(showSettings) {
+        if (showSettings) viewModel.loadVoiceChoices()
     }
 
     LaunchedEffect(Unit) {
@@ -949,6 +987,10 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         tripLogEnabled = tripLogEnabled,
                         headlightReminder = headlightReminder,
                         nextAddress = nextAddress,
+                        voiceMuted = voiceMuted,
+                        onMuteVoice = {
+                            if (voiceMuted) viewModel.unmuteVoice() else viewModel.muteVoiceFor(5)
+                        },
                         onToggleVoice = viewModel::toggleVoice,
                         onStop = viewModel::stopNavigation,
                         onShift = viewModel::shiftPosition,
@@ -1222,6 +1264,11 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 onToggleBackgroundAlerts = toggleBackgroundAlerts,
                 headlightReminder = headlightReminder,
                 onToggleHeadlightReminder = viewModel::setHeadlightReminder,
+                voiceName = voiceName,
+                voiceChoices = voiceChoices,
+                onVoiceName = viewModel::setVoiceName,
+                onExportBackup = { exportBackupLauncher.launch("freenav-backup.txt") },
+                onImportBackup = { importBackupLauncher.launch(arrayOf("text/*")) },
                 onOpenAbout = {
                     showSettings = false
                     showAbout = true
@@ -1262,6 +1309,11 @@ private fun SettingsDialog(
     onToggleBackgroundAlerts: (Boolean) -> Unit,
     headlightReminder: Boolean,
     onToggleHeadlightReminder: (Boolean) -> Unit,
+    voiceName: String,
+    voiceChoices: List<Pair<String, String>>,
+    onVoiceName: (String) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onOpenAbout: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1344,6 +1396,22 @@ private fun SettingsDialog(
                 }
 
                 Text(
+                    text = "Голос диктора",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+                Text(
+                    text = "Український голос системного синтезу мовлення. " +
+                        "Якщо голосів немає, використовується системний.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                VoiceChoiceRow("Як на телефоні", voiceName.isBlank(), "voice_default") { onVoiceName("") }
+                voiceChoices.forEach { (id, label) ->
+                    VoiceChoiceRow(label, voiceName == id, "voice_choice") { onVoiceName(id) }
+                }
+
+                Text(
                     text = "Дані",
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = 12.dp)
@@ -1372,6 +1440,28 @@ private fun SettingsDialog(
                     ) {
                         Text("Керувати")
                     }
+                }
+                Text(
+                    text = "Резервна копія",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Text(
+                    text = "Налаштування, збережені місця, історія та журнал поїздок в один файл.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        onClick = onExportBackup,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("backup_export_btn")
+                    ) { Text("Зберегти копію") }
+                    TextButton(
+                        onClick = onImportBackup,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.testTag("backup_import_btn")
+                    ) { Text("Відновити з копії") }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2010,6 +2100,8 @@ private fun NavigationPanel(
     tripLogEnabled: Boolean,
     headlightReminder: Boolean,
     nextAddress: String,
+    voiceMuted: Boolean,
+    onMuteVoice: () -> Unit,
     onToggleVoice: () -> Unit,
     onStop: () -> Unit,
     onShift: (Double) -> Unit,
@@ -2147,6 +2239,16 @@ private fun NavigationPanel(
                 ) {
                     Text("Завершити")
                 }
+            }
+            TextButton(
+                onClick = onMuteVoice,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                modifier = Modifier.padding(top = 2.dp).testTag("mute_voice_btn")
+            ) {
+                Text(
+                    if (voiceMuted) "Увімкнути голос" else "Без звуку на 5 хв",
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
     }
@@ -3162,6 +3264,47 @@ private fun SavePlaceDialog(
             }
         }
     )
+}
+
+@Composable
+private fun VoiceChoiceRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f)
+            )
+            if (selected) {
+                Text(
+                    text = "✓",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
 }
 
 /** "2027-01-01" -> "01.01.2027". */
