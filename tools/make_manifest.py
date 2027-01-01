@@ -84,7 +84,17 @@ def main():
         entry["sha256"] = sha256(path)
         files.append(entry)
 
+    # Date of the map data: the day the map file was last written (UTC).
+    map_path = os.path.join(folder, FILES[0]["file"])
+    updated = None
+    if os.path.isfile(map_path):
+        import datetime
+        updated = datetime.datetime.fromtimestamp(
+            os.path.getmtime(map_path), datetime.timezone.utc
+        ).strftime("%Y-%m-%d")
     manifest = {"version": VERSION, "files": files}
+    if updated:
+        manifest["updated"] = updated
 
     apk_path = os.path.join(folder, APK)
     if os.path.isfile(apk_path):

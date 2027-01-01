@@ -55,6 +55,8 @@ data class OfflineUiState(
     val appUpdate: AppUpdate? = null,
     val appDownload: FileStatus? = null,
     val mapReady: Boolean = false,
+    /** Date of the map data from the manifest, e.g. "2027-01-01"; empty if unknown. */
+    val mapUpdated: String = "",
     /** Changes when the map file changes, so the map reloads its style. */
     val mapStyleKey: String = "none"
 )
@@ -120,7 +122,7 @@ class OfflineManager(private val context: Context) {
             s.appDownload is FileStatus.Downloading && jobs.containsKey(APP_JOB) -> s.appDownload
             else -> downloadedApp(newerApp)
         }
-        return updateMap(s.copy(baseUrl = base, manifest = manifest, files = files, appUpdate = newerApp, appDownload = appDownload))
+        return updateMap(s.copy(baseUrl = base, manifest = manifest, files = files, appUpdate = newerApp, appDownload = appDownload, mapUpdated = manifest?.updated.orEmpty()))
     }
 
     private fun localStatus(info: DataFile): FileStatus {

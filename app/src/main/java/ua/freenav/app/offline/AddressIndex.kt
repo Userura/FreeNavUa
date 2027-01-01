@@ -218,6 +218,43 @@ class AddressIndex private constructor(
     }
 
     /**
+     * Nearest house address to a point within [radiusM] meters, or null.
+     * Used for the "house ahead" hint during navigation.
+     */
+    fun nearestAddress(lat: Double, lon: Double, radiusM: Double): String? {
+        val dLat = radiusM / 111_320.0
+        val dLon = dLat / kotlin.math.cos(Math.toRadians(lat)).coerceAtLeast(0.1)
+        var best: String? = null
+        var bestD = radiusM
+        for (sid in settlementsInBox(lat - dLat, lon - dLon, lat + dLat, lon + dLon)) {
+            for (gi in groupsForSettlement(sid)) {
+                val start = groupStart[gi]
+                val end = start + groupCount[gi]
+                for (rec in start until end) {
+                    val off = recordsOffset + rec * RECORD_BYTES
+                    val hLat = buf.getFloat(off).toDouble()
+                    val hLon = buf.getFloat(off + 4).toDouble()
+                    if (kotlin.math.abs(hLat - lat) > dLat || kotlin.math.abs(hLon - lon) > dLon) continue
+                    val dy = (hLat - lat) * 111_320.0
+                    val dx = (hLon - lon) * 111_320.0 * kotlin.math.cos(Math.toRadians(lat))
+                    val d = kotlin.math.hypot(dx, dy)
+                    if (d >= bestD) continue
+                    bestD = d
+                    val house = houseAtOffset(off + 8)
+                    val street = streetNames[groupStreet[gi]]
+                    val town = settlements[sid].name
+                    best = if (street.equals(town, ignoreCase = true)) {
+                        "$town, $house"
+                    } else {
+                        "$street, $house, $town"
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    /**
      * House-number points inside a map viewport (for labels on the map).
      * The viewport is split into screen cells and each cell keeps one address,
      * so labels are spread over the whole visible map instead of one street.

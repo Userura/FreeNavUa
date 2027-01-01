@@ -26,7 +26,9 @@ data class AppUpdate(
 data class OfflineManifest(
     val version: Int,
     val files: List<DataFile>,
-    val app: AppUpdate?
+    val app: AppUpdate?,
+    /** Date of the map data on the server, e.g. "2027-01-01"; empty if unknown. */
+    val updated: String = ""
 ) {
     companion object {
         private val SHA_RE = Regex("^[0-9a-f]{64}$")
@@ -61,7 +63,8 @@ data class OfflineManifest(
                     sha256 = requireSha(o, "sha256")
                 )
             }
-            return OfflineManifest(version, files, app)
+            val updated = (root["updated"] as? String).orEmpty().trim()
+            return OfflineManifest(version, files, app, updated)
         }
 
         private fun requireString(o: Map<*, *>, key: String): String =

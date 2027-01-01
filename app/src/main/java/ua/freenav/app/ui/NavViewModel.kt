@@ -24,6 +24,8 @@ import ua.freenav.app.alerts.SitrepAlert
 import ua.freenav.app.alerts.SitrepParser
 import ua.freenav.app.car.CarNavBridge
 import ua.freenav.app.car.CarNavState
+import ua.freenav.app.data.PlacesStore
+import ua.freenav.app.data.SavedPlace
 import ua.freenav.app.location.GeoPoint
 import ua.freenav.app.location.LocationEngine
 import ua.freenav.app.location.ManualShift
@@ -114,6 +116,16 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Local trip log (opt-in, stored only on this device) ----
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // ---- Saved places, recent searches and the house ahead ----
+    private val _savedPlaces = MutableStateFlow(PlacesStore.decodePlaces(prefs.getString(KEY_PLACES, "")))
+    val savedPlaces: StateFlow<List<SavedPlace>> = _savedPlaces.asStateFlow()
+    private val _history = MutableStateFlow(PlacesStore.decodeHistory(prefs.getString(KEY_HISTORY, "")))
+    val history: StateFlow<List<PlaceResult>> = _history.asStateFlow()
+    private val _nextAddress = MutableStateFlow("")
+    val nextAddress: StateFlow<String> = _nextAddress.asStateFlow()
+    private var addressAheadAt: GeoPoint? = null
+    private var addressAheadJob: Job? = null
     private val _tripLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_TRIP_LOG, false))
     val tripLogEnabled: StateFlow<Boolean> = _tripLogEnabled.asStateFlow()
 
@@ -227,6 +239,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         suggestJob?.cancel()
         searchJob?.cancel()
         addressJob?.cancel()
+        addressAheadJob?.cancel()
         offline.close()
         super.onCleared()
     }
@@ -334,6 +347,20 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         suggestJob?.cancel()
         searchJob?.cancel()
         val query = _routeState.value.query.trim()
+        // Coordinates like "50.45, 30.52" work without the offline search files.
+        val point = PlacesStore.parseCoordinates(query)
+        if (point != null) {
+            _routeState.value = _routeState.value.copy(
+                searching = false,
+                searchResults = listOf(
+                    PlaceResult(PlacesStore.coordinateName(point.lat, point.lon), point.lat, point.lon)
+                ),
+                suggestions = emptyList(),
+                aiNote = "ШІ: точка за координатами",
+                error = ""
+            )
+            return
+        }
         if (query.length < 2) {
             _routeState.value = _routeState.value.copy(
                 searching = false,
@@ -388,6 +415,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun selectPlace(place: PlaceResult) {
         suggestJob?.cancel()
         searchJob?.cancel()
+        rememberPlace(place)
         val shortName = place.name.substringBefore(",").trim().ifEmpty { place.name }
         _routeState.value = _routeState.value.copy(
             destination = GeoPoint(place.lat, place.lon),
@@ -399,6 +427,61 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             error = ""
         )
         requestRoutes()
+    }
+
+    /** Finds and shows places around the user: "аптека біля мене" and similar requests. */
+    fun searchNearby(phrase: String) {
+        suggestJob?.cancel()
+        searchJob?.cancel()
+        _routeState.value = _routeState.value.copy(query = phrase)
+        search()
+    }
+
+    /** Saves the current destination under [label] ("Дім", "Робота" or any other name). */
+    fun saveDestinationAsPlace(label: String) {
+        val dest = _routeState.value.destination ?: return
+        val name = label.trim().ifEmpty { "Місце" }.take(40)
+        val list = _savedPlaces.value
+        val existing = list.firstOrNull { it.label.equals(name, ignoreCase = true) }
+        val next = if (existing != null) {
+            list.map { if (it.id == existing.id) it.copy(lat = dest.lat, lon = dest.lon) else it }
+        } else {
+            list + SavedPlace(System.currentTimeMillis(), name, dest.lat, dest.lon)
+        }
+        commitPlaces(next.takeLast(MAX_SAVED))
+    }
+
+    fun removeSavedPlace(id: Long) = commitPlaces(_savedPlaces.value.filterNot { it.id == id })
+
+    private fun commitPlaces(list: List<SavedPlace>) {
+        _savedPlaces.value = list
+        prefs.edit().putString(KEY_PLACES, PlacesStore.encodePlaces(list)).apply()
+    }
+
+    fun openSavedPlace(place: SavedPlace) = selectPlace(PlaceResult(place.label, place.lat, place.lon))
+
+    fun openHistoryItem(place: PlaceResult) = selectPlace(place)
+
+    fun clearHistory() {
+        if (_history.value.isEmpty()) return
+        _history.value = emptyList()
+        prefs.edit().remove(KEY_HISTORY).apply()
+    }
+
+    /** Builds a route to the saved place "Дім" (also used by the home screen widget). */
+    fun navigateHome() {
+        val home = _savedPlaces.value.firstOrNull { it.label.equals("Дім", ignoreCase = true) } ?: return
+        openSavedPlace(home)
+    }
+
+    /** Keeps the last searched places, newest first, without duplicates. */
+    private fun rememberPlace(place: PlaceResult) {
+        val list = (listOf(place) + _history.value.filterNot {
+            it.name.equals(place.name, ignoreCase = true) &&
+                abs(it.lat - place.lat) < 1e-6 && abs(it.lon - place.lon) < 1e-6
+        }).take(MAX_HISTORY)
+        _history.value = list
+        prefs.edit().putString(KEY_HISTORY, PlacesStore.encodeHistory(list)).apply()
     }
 
     fun setDestinationFromMap(lat: Double, lon: Double) {
@@ -638,6 +721,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         )
         ensurePrompter()
         engine.setFastUpdates(true)
+        _nextAddress.value = ""
+        addressAheadAt = null
         tracker = if (_tripLogEnabled.value) TripTracker(System.currentTimeMillis()) else null
         _routeState.value = rs.copy(
             navigating = true,
@@ -651,6 +736,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopNavigation() {
         finishTrip()
+        _nextAddress.value = ""
+        addressAheadAt = null
+        addressAheadJob?.cancel()
         guide = null
         prompter.stop()
         engine.setFastUpdates(false)
@@ -837,7 +925,28 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         if (!rs.navigating) return
         if (rs.voiceEnabled && update.cue != null) prompter.speak(update.cue.text)
         _routeState.value = rs.copy(guidance = update.state)
-        if (update.state.arrived) finishTrip()
+        if (update.state.arrived) finishTrip() else updateAddressAhead(position)
+    }
+
+    /** Shows the house number about 25 m ahead on the route (needs house address data). */
+    private fun updateAddressAhead(pos: GeoPoint) {
+        if (!OfflineData.hasAddresses(app) || !OfflineData.hasSearch(app)) return
+        val prev = addressAheadAt
+        if (prev != null && OfflineGraph.haversine(prev.lat, prev.lon, pos.lat, pos.lon) < 20.0) return
+        addressAheadAt = pos
+        val bearing = guide?.bearingNear(pos) ?: engine.state.value.headingDeg
+        val ahead = ManualShift.apply(pos, 25.0, bearing)
+        addressAheadJob?.cancel()
+        addressAheadJob = viewModelScope.launch {
+            val label = withContext(Dispatchers.IO) {
+                try {
+                    ensureSearchEngine().nearestAddress(ahead.lat, ahead.lon, 45.0)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (_routeState.value.navigating) _nextAddress.value = label.orEmpty()
+        }
     }
 
     // ---- OBD-II telemetry (optional Bluetooth adapter) ----
@@ -921,6 +1030,10 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val ALERT_POLL_MS = 60_000L
         private const val ALERT_CACHE_MS = 60_000L
         private const val MAP_ADDRESS_MIN_ZOOM = 15.0
+        private const val KEY_PLACES = "saved_places"
+        private const val KEY_HISTORY = "search_history"
+        private const val MAX_SAVED = 30
+        private const val MAX_HISTORY = 12
         private const val ALERTS_UNAVAILABLE = "Тривоги недоступні: немає зв'язку з alerts.in.ua."
         private const val NO_ALERTS_IN_UKRAINE = "Тривог в Україні немає."
     }

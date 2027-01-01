@@ -22,6 +22,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +116,7 @@ import ua.freenav.app.alerts.RouteAlertState
 import ua.freenav.app.location.NavState
 import ua.freenav.app.location.SignalStatus
 import ua.freenav.app.map.MapController
+import ua.freenav.app.navigation.RouteGuidance
 import ua.freenav.app.navigation.TurnDirection
 import ua.freenav.app.obd.ObdDevice
 import ua.freenav.app.offline.FileStatus
@@ -162,6 +164,9 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
     val mapAddresses by viewModel.mapAddresses.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val savedPlaces by viewModel.savedPlaces.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
+    val nextAddress by viewModel.nextAddress.collectAsStateWithLifecycle()
     val darkTheme = themeMode.isDark(isSystemInDarkTheme())
     // Landscape (phone on a car holder): lists and the bottom panel get shorter,
     // so the map keeps its visible area.
@@ -172,6 +177,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     var showMaps by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showSavePlace by rememberSaveable { mutableStateOf(false) }
     var showLocationDialog by rememberSaveable { mutableStateOf(false) }
     var showBackgroundLocationDialog by rememberSaveable { mutableStateOf(false) }
     var showNotificationDeniedDialog by rememberSaveable { mutableStateOf(false) }
@@ -626,6 +632,65 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 }
             }
 
+            // Nearby categories, saved places and recent searches: one tap under the search bar.
+            if (routeState.query.isEmpty() && !routeState.navigating &&
+                routeState.searchResults.isEmpty() && routeState.suggestions.isEmpty() &&
+                !routeState.loading && routeState.options.isEmpty()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("Аптека", "АЗС", "Лікарня", "Кафе", "Магазин").forEach { label ->
+                        MapChip(text = label, modifier = Modifier.testTag("nearby_$label")) {
+                            focusManager.clearFocus()
+                            viewModel.searchNearby("$label біля мене")
+                        }
+                    }
+                    savedPlaces.forEach { place ->
+                        SavedMapChip(
+                            label = place.label,
+                            modifier = Modifier.testTag("saved_place_${place.id}"),
+                            onClick = {
+                                focusManager.clearFocus()
+                                viewModel.openSavedPlace(place)
+                            },
+                            onRemove = { viewModel.removeSavedPlace(place.id) }
+                        )
+                    }
+                }
+                if (history.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        history.forEachIndexed { index, item ->
+                            MapChip(
+                                text = item.name.substringBefore(",").trim().ifEmpty { item.name },
+                                modifier = Modifier.testTag("history_$index")
+                            ) {
+                                focusManager.clearFocus()
+                                viewModel.openHistoryItem(item)
+                            }
+                        }
+                        TextButton(
+                            onClick = { viewModel.clearHistory() },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.testTag("clear_history_btn")
+                        ) {
+                            Text("Очистити", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+
             // Live suggestions from the local assistant while the user types.
             val showSuggestions = routeState.suggestions.isNotEmpty() &&
                 routeState.searchResults.isEmpty() && !routeState.searching
@@ -883,6 +948,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         routeAlerts = routeAlerts,
                         tripLogEnabled = tripLogEnabled,
                         headlightReminder = headlightReminder,
+                        nextAddress = nextAddress,
                         onToggleVoice = viewModel::toggleVoice,
                         onStop = viewModel::stopNavigation,
                         onShift = viewModel::shiftPosition,
@@ -894,7 +960,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         onSelect = viewModel::selectRoute,
                         onCancel = viewModel::clearRoute,
                         onStart = viewModel::startNavigation,
-                        onToggleTruck = viewModel::setTruckMode
+                        onToggleTruck = viewModel::setTruckMode,
+                        onSavePlace = { showSavePlace = true }
                     )
                 } else {
                     Dashboard(
@@ -1166,6 +1233,17 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
         if (showAbout) {
             AboutDialog(onDismiss = { showAbout = false })
         }
+
+        if (showSavePlace) {
+            SavePlaceDialog(
+                destinationName = routeState.destinationName,
+                onSave = { label ->
+                    viewModel.saveDestinationAsPlace(label)
+                    showSavePlace = false
+                },
+                onDismiss = { showSavePlace = false }
+            )
+        }
     }
 }
 
@@ -1277,7 +1355,12 @@ private fun SettingsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Офлайн-карти", style = MaterialTheme.typography.labelLarge)
                         Text(
-                            text = if (mapsState.mapReady) "Карту України завантажено" else "Карту України не завантажено",
+                            text = if (mapsState.mapReady) {
+                                "Карту України завантажено" +
+                                    if (mapsState.mapUpdated.isNotBlank()) " · від ${formatMapDate(mapsState.mapUpdated)}" else ""
+                            } else {
+                                "Карту України не завантажено"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1628,8 +1711,10 @@ private fun RoutePanel(
     onSelect: (Int) -> Unit,
     onCancel: () -> Unit,
     onStart: () -> Unit,
-    onToggleTruck: (Boolean) -> Unit
+    onToggleTruck: (Boolean) -> Unit,
+    onSavePlace: () -> Unit
 ) {
+    var showSteps by rememberSaveable { mutableStateOf(false) }
     if (routeState.loading) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
@@ -1760,6 +1845,66 @@ private fun RoutePanel(
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
+        val maneuvers = remember(selectedRoute) {
+            selectedRoute?.let {
+                RouteGuidance(it.points, routeState.destinationName.ifBlank { "місце призначення" }).maneuvers
+            }.orEmpty()
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = { showSteps = !showSteps },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                modifier = Modifier.testTag("route_steps_btn")
+            ) {
+                Text(
+                    if (showSteps) "Сховати повороти" else "Повороти (${maneuvers.size})",
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = onSavePlace,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier.testTag("save_place_btn")
+            ) {
+                Text("Зберегти місце", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (showSteps) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 150.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                maneuvers.forEach { m ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = directionGlyph(m.direction),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = RouteGuidance.action(m.direction).replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = RouteAdvisor.formatDistance(m.distanceFromStartM),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Composable
@@ -1864,6 +2009,7 @@ private fun NavigationPanel(
     routeAlerts: RouteAlertState,
     tripLogEnabled: Boolean,
     headlightReminder: Boolean,
+    nextAddress: String,
     onToggleVoice: () -> Unit,
     onStop: () -> Unit,
     onShift: (Double) -> Unit,
@@ -1921,6 +2067,16 @@ private fun NavigationPanel(
                         )
                     }
                 }
+            }
+            if (nextAddress.isNotBlank() && !guidance.arrived) {
+                Text(
+                    text = "Будинок попереду: $nextAddress",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp).testTag("next_address_text")
+                )
             }
             if (headlightReminder && !guidance.arrived) {
                 Text(
@@ -2894,6 +3050,126 @@ private fun statusTitle(state: NavState): String = when (state.signal) {
  * Map controls: three transparent buttons with clear colours on the map:
  * blue — my location, green — zoom in, orange — zoom out.
  */
+@Composable
+private fun MapChip(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        modifier = modifier.clip(CircleShape).clickable(onClick = onClick),
+        shape = CircleShape,
+        color = acrylicSurfaceColor(),
+        border = acrylicBorder(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+@Composable
+private fun SavedMapChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+        border = acrylicBorder(),
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 10.dp, end = 4.dp)
+        ) {
+            Text(
+                text = "★ $label",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                modifier = Modifier.clickable(onClick = onClick).padding(vertical = 6.dp)
+            )
+            Text(
+                text = "×",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .clickable(onClick = onRemove)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("remove_saved_$label")
+            )
+        }
+    }
+}
+
+@Composable
+private fun SavePlaceDialog(
+    destinationName: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val flat = destinationName.trim()
+    var label by remember {
+        mutableStateOf(if (flat.isEmpty() || flat == "Точка на карті") "" else flat.substringBefore(","))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
+        shape = RoundedCornerShape(24.dp),
+        containerColor = acrylicDialogColor(),
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = { Text("Зберегти місце", style = MaterialTheme.typography.titleLarge) },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(label.trim().ifEmpty { "Місце" }) },
+                modifier = Modifier.testTag("save_place_confirm_btn")
+            ) { Text("Зберегти") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Скасувати") }
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Назва місця: «Дім», «Робота» або будь-яка інша. " +
+                        "Потім місце буде під пошуком на карті.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it.take(40) },
+                    singleLine = true,
+                    label = { Text("Назва") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("save_place_field")
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    listOf("Дім", "Робота").forEach { quick ->
+                        TextButton(
+                            onClick = { label = quick },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) { Text(quick) }
+                    }
+                }
+            }
+        }
+    )
+}
+
+/** "2027-01-01" -> "01.01.2027". */
+private fun formatMapDate(iso: String): String {
+    val parts = iso.split('-')
+    return if (parts.size == 3) "${parts[2]}.${parts[1]}.${parts[0]}" else iso
+}
+
 @Composable
 private fun MapControls(
     modifier: Modifier = Modifier,

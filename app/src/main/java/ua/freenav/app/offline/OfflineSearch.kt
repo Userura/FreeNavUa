@@ -274,6 +274,10 @@ class OfflineSearch(
     fun addressesInBounds(latMin: Double, lonMin: Double, latMax: Double, lonMax: Double, maxPoints: Int = 800): List<AddressIndex.MapAddress> =
         addresses?.addressesInBounds(latMin, lonMin, latMax, lonMax, maxPoints) ?: emptyList()
 
+    /** Nearest full house address to a point within [radiusM] meters, or null. */
+    fun nearestAddress(lat: Double, lon: Double, radiusM: Double = 45.0): String? =
+        addresses?.nearestAddress(lat, lon, radiusM)
+
     // ---- Address search ----
 
     private val houseRe = Regex("^\\d+[а-яa-z]?([/\\-]\\d+[а-яa-z]?)?$")
