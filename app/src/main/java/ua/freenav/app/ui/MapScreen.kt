@@ -149,6 +149,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
     val position by viewModel.position.collectAsStateWithLifecycle()
     val tripLogEnabled by viewModel.tripLogEnabled.collectAsStateWithLifecycle()
     val backgroundAlerts by viewModel.backgroundAlerts.collectAsStateWithLifecycle()
+    val headlightReminder by viewModel.headlightReminder.collectAsStateWithLifecycle()
     val trips by viewModel.trips.collectAsStateWithLifecycle()
     val obdState by viewModel.obdState.collectAsStateWithLifecycle()
     val mapsState by viewModel.mapsState.collectAsStateWithLifecycle()
@@ -840,6 +841,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                         routeState = routeState,
                         routeAlerts = routeAlerts,
                         tripLogEnabled = tripLogEnabled,
+                        headlightReminder = headlightReminder,
                         onToggleVoice = viewModel::toggleVoice,
                         onStop = viewModel::stopNavigation,
                         onShift = viewModel::shiftPosition,
@@ -1091,6 +1093,8 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 onToggleTripLog = viewModel::setTripLogEnabled,
                 backgroundAlerts = backgroundAlerts,
                 onToggleBackgroundAlerts = toggleBackgroundAlerts,
+                headlightReminder = headlightReminder,
+                onToggleHeadlightReminder = viewModel::setHeadlightReminder,
                 onDismiss = { showSettings = false }
             )
         }
@@ -1110,6 +1114,8 @@ private fun SettingsDialog(
     onToggleTripLog: (Boolean) -> Unit,
     backgroundAlerts: Boolean,
     onToggleBackgroundAlerts: (Boolean) -> Unit,
+    headlightReminder: Boolean,
+    onToggleHeadlightReminder: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -1260,6 +1266,29 @@ private fun SettingsDialog(
                         onCheckedChange = onToggleBackgroundAlerts,
                         colors = glassSwitchColors(),
                         modifier = Modifier.testTag("background_alerts_switch")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Нагадування про фари", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = if (headlightReminder) {
+                                "Увімкнено: нагадує про фари під час навігації"
+                            } else {
+                                "Вимкнено: нагадувань не буде"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = headlightReminder,
+                        onCheckedChange = onToggleHeadlightReminder,
+                        colors = glassSwitchColors(),
+                        modifier = Modifier.testTag("headlight_reminder_switch")
                     )
                 }
                 Row(
@@ -1660,6 +1689,7 @@ private fun NavigationPanel(
     routeState: RouteUiState,
     routeAlerts: RouteAlertState,
     tripLogEnabled: Boolean,
+    headlightReminder: Boolean,
     onToggleVoice: () -> Unit,
     onStop: () -> Unit,
     onShift: (Double) -> Unit,
@@ -1717,6 +1747,17 @@ private fun NavigationPanel(
                         )
                     }
                 }
+            }
+            if (headlightReminder && !guidance.arrived) {
+                Text(
+                    text = "Увімкніть фари",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .testTag("headlight_reminder_text")
+                )
             }
             if (guidance.offRoute) {
                 Text(

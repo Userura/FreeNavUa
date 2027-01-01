@@ -2,6 +2,8 @@ package ua.freenav.app.offline
 
 import ua.freenav.app.location.GeoPoint
 import ua.freenav.app.route.RouteOption
+import kotlin.math.cos
+import kotlin.math.sqrt
 
 /**
  * Local A* router over [OfflineGraph]. Works without internet.
@@ -61,12 +63,20 @@ class OfflineRouter(val graph: OfflineGraph) {
         if (start == goal) return null
         val goalLat = graph.lat(goal)
         val goalLon = graph.lon(goal)
+        // Fast equirectangular heuristic: no trig calls in the hot loop.
+        // The 0.99 factor keeps it below the real distance, so A* stays optimal.
+        val latScale = 111_320.0 * HEURISTIC_SAFETY
+        val lonScale = latScale * cos(Math.toRadians(goalLat))
+        val useDistance = profile.useDistance
+        val maxSpeedMps = MAX_SPEED_KMH / 3.6
+        val dirtPenalty = profile.dirtPenalty.toFloat()
+        val truck = profile.truck
         runId++
         heapSize = 0
         stamp[start] = runId
         gScore[start] = 0f
         parent[start] = -1
-        push(start, heuristic(start, goalLat, goalLon))
+        push(start, heuristic(start, goalLat, goalLon, latScale, lonScale, useDistance, maxSpeedMps))
         var expanded = 0
         var found = false
         while (heapSize > 0 && expanded < 3_000_000) {
@@ -77,19 +87,29 @@ class OfflineRouter(val graph: OfflineGraph) {
             }
             expanded++
             val gu = gScore[u]
-            val uLat = graph.lat(u)
-            val uLon = graph.lon(u)
+            val first = graph.edgeStart(u)
             val end = graph.edgeEnd(u)
-            for (e in graph.edgeStart(u) until end) {
-                val w = weight(e, profile)
-                if (!w.isFinite()) continue
+            for (e in first until end) {
+                val meta = graph.edgeMeta(e)
+                val dirt = (meta and 8) != 0
+                if (truck) {
+                    if (dirt) continue
+                    val weightT = graph.edgeWeightLimitT(e)
+                    if (weightT in 1 until TRUCK_WEIGHT_T) continue
+                    val heightDm = graph.edgeHeightLimitDm(e)
+                    if (heightDm in 1 until TRUCK_HEIGHT_DM) continue
+                }
+                val d = graph.edgeDist(e).toFloat()
+                val speed = ((meta ushr 8) and 0xFF).coerceAtLeast(5) / 3.6f
+                val dirtMul = if (dirt) dirtPenalty else 1f
+                val w = if (useDistance) d * dirtMul else (d / speed) * dirtMul
                 val v = graph.edgeTo(e)
                 val ng = gu + w
                 if (stamp[v] != runId || ng < gScore[v]) {
                     stamp[v] = runId
                     gScore[v] = ng
                     parent[v] = u
-                    push(v, ng + heuristic(v, goalLat, goalLon))
+                    push(v, ng + heuristic(v, goalLat, goalLon, latScale, lonScale, useDistance, maxSpeedMps))
                 }
             }
         }
@@ -127,29 +147,32 @@ class OfflineRouter(val graph: OfflineGraph) {
         return RouteOption(index, distance, duration, points)
     }
 
-    private fun weight(e: Int, profile: Profile): Float {
-        if (profile.truck) {
-            if (graph.edgeIsDirt(e)) return Float.POSITIVE_INFINITY
-            val weightT = graph.edgeWeightLimitT(e)
-            if (weightT in 1 until TRUCK_WEIGHT_T) return Float.POSITIVE_INFINITY
-            val heightDm = graph.edgeHeightLimitDm(e)
-            if (heightDm in 1 until TRUCK_HEIGHT_DM) return Float.POSITIVE_INFINITY
-        }
-        val d = graph.edgeDist(e).toFloat()
-        val speed = graph.edgeSpeedKmh(e).coerceAtLeast(5) / 3.6f
-        val dirt = if (graph.edgeIsDirt(e)) profile.dirtPenalty.toFloat() else 1f
-        return if (profile.useDistance) d * dirt else (d / speed) * dirt
-    }
-
-    private fun heuristic(node: Int, goalLat: Double, goalLon: Double): Float {
-        val d = OfflineGraph.haversine(graph.lat(node), graph.lon(node), goalLat, goalLon)
-        return (d / (130.0 / 3.6)).toFloat()
+    /** Estimated cost to the goal: meters for distance profiles, seconds for time profiles. */
+    private fun heuristic(
+        node: Int,
+        goalLat: Double,
+        goalLon: Double,
+        latScale: Double,
+        lonScale: Double,
+        useDistance: Boolean,
+        maxSpeedMps: Double
+    ): Float {
+        val dLat = (graph.lat(node) - goalLat) * latScale
+        val dLon = (graph.lon(node) - goalLon) * lonScale
+        val d = sqrt(dLat * dLat + dLon * dLon)
+        return if (useDistance) d.toFloat() else (d / maxSpeedMps).toFloat()
     }
 
     companion object {
         /** Truck limits: 20 tonnes, 4.0 m. Edges with a lower OSM limit are closed for trucks. */
         const val TRUCK_WEIGHT_T = 20
         const val TRUCK_HEIGHT_DM = 40
+
+        /** Top road speed in the graph data (tools/osm/build_offline_data.py caps it at 130 km/h). */
+        private const val MAX_SPEED_KMH = 130.0
+
+        /** Keeps the approximate heuristic below the real distance. */
+        private const val HEURISTIC_SAFETY = 0.99
     }
 
     private fun push(node: Int, key: Float) {

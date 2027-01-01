@@ -121,6 +121,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val _backgroundAlerts = MutableStateFlow(BackgroundAlerts.isEnabled(application))
     val backgroundAlerts: StateFlow<Boolean> = _backgroundAlerts.asStateFlow()
 
+    // ---- Headlight reminder (on after a route is built, while navigating) ----
+    private val _headlightReminder = MutableStateFlow(prefs.getBoolean(KEY_HEADLIGHT, false))
+    val headlightReminder: StateFlow<Boolean> = _headlightReminder.asStateFlow()
+    private var headlightJob: Job? = null
+
     // ---- Theme choice (light / dark / system) ----
     private val _themeMode = MutableStateFlow(ThemeMode.fromKey(prefs.getString(KEY_THEME, null)))
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
@@ -156,10 +161,13 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         offline.onFilesChanged = {
             searchEngine = null
             router = null
+            viewModelScope.launch { preloadRouter() }
         }
         viewModelScope.launch {
             offline.refreshLocal()
             offline.checkUpdates()
+            // Map the road graph in advance, so the first route builds faster.
+            preloadRouter()
         }
         // Commands from the car screen (Android Auto).
         CarNavBridge.onStartNavigation = { startNavigation() }
@@ -215,6 +223,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         CarNavBridge.onToggleVoice = null
         alertJob?.cancel()
         routeAlertsJob?.cancel()
+        headlightJob?.cancel()
         suggestJob?.cancel()
         searchJob?.cancel()
         addressJob?.cancel()
@@ -425,6 +434,8 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
+        // Building a route turns the headlight reminder on.
+        setHeadlightReminder(true)
         val truck = _routeState.value.truckMode
         _routeState.value = _routeState.value.copy(
             loading = true,
@@ -436,11 +447,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             try {
-                val r = router ?: withContext(Dispatchers.IO) {
-                    synchronized(this@NavViewModel) {
-                        router ?: OfflineRouter(OfflineData.loadGraph(app)).also { router = it }
-                    }
-                }
+                val r = ensureRouter()
                 val options = withContext(Dispatchers.Default) { r.routes(from, dest, truck) }
                 if (options.isEmpty()) {
                     _routeState.value = _routeState.value.copy(
@@ -465,6 +472,31 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                     loading = false,
                     error = "Офлайн-маршрут недоступний: ${e.message ?: "помилка даних"}"
                 )
+            }
+        }
+    }
+
+    /** Maps the road graph once in the background. */
+    private suspend fun preloadRouter() {
+        if (router != null || !OfflineData.hasGraph(app)) return
+        try {
+            withContext(Dispatchers.IO) {
+                synchronized(this@NavViewModel) {
+                    if (router == null) router = OfflineRouter(OfflineData.loadGraph(app))
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The route request reports data errors to the user.
+        }
+    }
+
+    private suspend fun ensureRouter(): OfflineRouter {
+        router?.let { return it }
+        return withContext(Dispatchers.IO) {
+            synchronized(this@NavViewModel) {
+                router ?: OfflineRouter(OfflineData.loadGraph(app)).also { router = it }
             }
         }
     }
@@ -573,6 +605,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearRoute() {
         if (_routeState.value.navigating) stopNavigation()
+        stopHeadlightReminder()
         searchJob?.cancel()
         _routeState.value = _routeState.value.copy(
             destination = null,
@@ -613,6 +646,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         )
         _position.value?.let { handleGuidance(it) }
         startAlertPolling()
+        startHeadlightReminder()
     }
 
     fun stopNavigation() {
@@ -622,11 +656,51 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         engine.setFastUpdates(false)
         clearManualShift()
         stopAlertPolling()
+        stopHeadlightReminder()
         _position.value = effectivePosition(engine.state.value)
         _routeState.value = _routeState.value.copy(
             navigating = false,
             guidance = GuidanceState()
         )
+    }
+
+    // ---- Headlight reminder ----
+
+    /** Turns the reminder on or off; the choice is saved on the device. */
+    fun setHeadlightReminder(enabled: Boolean) {
+        if (_headlightReminder.value != enabled) {
+            _headlightReminder.value = enabled
+            prefs.edit().putBoolean(KEY_HEADLIGHT, enabled).apply()
+        }
+        if (enabled) {
+            if (_routeState.value.navigating) startHeadlightReminder()
+        } else {
+            stopHeadlightReminder()
+        }
+    }
+
+    /** Reminds right at the start and then every 10 minutes while navigating. */
+    private fun startHeadlightReminder() {
+        headlightJob?.cancel()
+        headlightJob = null
+        if (!_headlightReminder.value || !_routeState.value.navigating) return
+        promptHeadlights()
+        headlightJob = viewModelScope.launch {
+            while (isActive && _routeState.value.navigating && _headlightReminder.value) {
+                delay(HEADLIGHT_REMIND_MS)
+                if (!_routeState.value.navigating || !_headlightReminder.value) break
+                promptHeadlights()
+            }
+        }
+    }
+
+    private fun stopHeadlightReminder() {
+        headlightJob?.cancel()
+        headlightJob = null
+    }
+
+    private fun promptHeadlights() {
+        if (_routeState.value.voiceEnabled) prompter.speak(HEADLIGHT_PROMPT)
     }
 
     // ---- Air alerts on the route ----
@@ -841,6 +915,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
         private const val DEFAULT_DESTINATION = "місце призначення"
         private const val NEARBY_HAZARD_M = 6000.0
         private const val MAX_HAZARDS = 400
+        private const val KEY_HEADLIGHT = "headlight_reminder"
+        private const val HEADLIGHT_REMIND_MS = 10 * 60_000L
+        private const val HEADLIGHT_PROMPT = "Увімкніть фари"
         private const val ALERT_POLL_MS = 60_000L
         private const val ALERT_CACHE_MS = 60_000L
         private const val MAP_ADDRESS_MIN_ZOOM = 16.0
