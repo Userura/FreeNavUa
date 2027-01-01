@@ -59,7 +59,7 @@ abstract class SmokeTestBase {
                 hasText("FreeNavUa") && hasText("$APP_PACKAGE") &&
                     hasText("https://github.com/Userura/FreeNavUa")
             }
-            val dump = shellOut("dumpsys package $APP_PACKAGE").toString()
+            val dump = shellOut("dumpsys package $APP_PACKAGE").decodeToString()
             val versionName = Regex("versionName=(\\S+)").find(dump)?.groupValues?.get(1)
             val versionCode = Regex("versionCode=(\\d+)").find(dump)?.groupValues?.get(1)
             assertTrue("versionName not found in package dump", !versionName.isNullOrBlank())
