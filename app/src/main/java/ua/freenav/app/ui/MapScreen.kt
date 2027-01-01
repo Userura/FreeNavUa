@@ -2,12 +2,16 @@ package ua.freenav.app.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
@@ -664,7 +668,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             .verticalScroll(rememberScrollState())
                     ) {
                         routeState.searchResults.forEachIndexed { index, place ->
-                            Column(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("search_result_$index")
@@ -672,20 +676,33 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                                         focusManager.clearFocus()
                                         viewModel.selectPlace(place)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = place.name.substringBefore(",").trim().ifEmpty { place.name },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = place.name,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = place.name.substringBefore(",").trim().ifEmpty { place.name },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = place.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.selectPlace(place)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("build_route_$index")
+                                ) {
+                                    Text("Побудувати маршрут", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
@@ -1471,6 +1488,7 @@ private fun SettingsDialog(
 private fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val repoUrl = "https://github.com/Userura/FreeNavUa"
+    var copied by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.border(acrylicBorder(), RoundedCornerShape(24.dp)),
@@ -1520,6 +1538,25 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.testTag("about_package")
                 )
+                TextButton(
+                    onClick = {
+                        val info = "FreeNavUa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                            BuildConfig.APPLICATION_ID
+                        runCatching {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("FreeNavUa", info))
+                        }
+                        copied = true
+                        Toast.makeText(context, "Скопійовано", Toast.LENGTH_SHORT).show()
+                    },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                    modifier = Modifier.testTag("about_copy_btn")
+                ) {
+                    Text(
+                        if (copied) "Скопійовано" else "Копіювати версію й пакет",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
                 Text(
                     text = "Репозиторій",
                     style = MaterialTheme.typography.labelSmall,
@@ -1528,6 +1565,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 )
                 TextButton(
                     onClick = {
+                        Log.i("FreeNavAbout", "open $repoUrl")
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
                         }

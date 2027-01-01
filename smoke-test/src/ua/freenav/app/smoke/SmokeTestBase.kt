@@ -67,9 +67,126 @@ abstract class SmokeTestBase {
             waitText("$versionName ($versionCode)", 10_000)
             Thread.sleep(1_500)
             capture("screen-about.png")
+            // Copy the version and package to the clipboard.
+            clickText("Копіювати версію й пакет")
+            waitText("Скопійовано", 10_000)
+            capture("screen-about-copy.png")
+            // The repository link must open a browser with the repository address.
+            shellOut("logcat -c")
+            val link = device.findObject(By.text("https://github.com/Userura/FreeNavUa"))
+            assertTrue("repository link not found", link != null)
+            link!!.click()
+            waitFor(20_000, "repository link intent") {
+                val log = shellOut("logcat -d -t 300").decodeToString()
+                log.contains("FreeNavAbout") && log.contains("open https://github.com/Userura/FreeNavUa")
+            }
+            Thread.sleep(2_500)
+            capture("screen-about-link.png")
+            shellOut("input keyevent 4")
+            waitText("Про застосунок", 20_000)
+            clickText("Закрити")
+            // The update check must see the published release as the current version.
+            waitFor(20_000, "settings closed after About") {
+                device.findObjects(By.desc("Налаштування")).isNotEmpty()
+            }
+            val settings2 = device.findObject(By.desc("Налаштування"))
+            assertTrue("settings button not found", settings2 != null)
+            settings2!!.click()
+            waitText("Налаштування", 20_000)
+            scrollToText("Перевірити оновлення", down = true)
+            clickText("Перевірити оновлення")
+            waitFor(60_000, "update check result") { hasText("У вас остання версія") }
+            capture("screen-about-update.png")
+            scrollToText("Закрити", down = true)
             clickText("Закрити")
         } catch (e: Throwable) {
             capture("screen-about-fail.png")
+            throw e
+        }
+    }
+
+    /**
+     * Route and headlight reminder: download the search data and the road graph,
+     * find a destination, tap the explicit "Побудувати маршрут" button, start
+     * navigation and check the "Увімкніть фари" reminder and its setting.
+     */
+    @Test
+    fun test0RouteHeadlightReminder() {
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_FINE_LOCATION")
+        shellOut("pm grant $APP_PACKAGE android.permission.ACCESS_COARSE_LOCATION")
+        stopApp()
+        shellOut("am start -W -n $APP_PACKAGE/.MainActivity")
+        try {
+            waitFor(90_000, "main screen for route test") {
+                hasText("Карту України не завантажено") || hasText("Карти: завантажено · керувати") ||
+                    hasText("Карти: не завантажено · завантажити")
+            }
+            if (hasText("Завантажити карти")) {
+                clickText("Завантажити карти")
+            } else {
+                clickText("Карти: завантажено · керувати")
+            }
+            waitText("Карти та оновлення", 20_000)
+            clickText("Перевірити оновлення")
+            waitText("Карта України", 120_000)
+
+            // Search data for Nikopol and the road graph for offline routing.
+            downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
+            downloadFromCard("Дороги для маршрутів", down = false, timeoutMs = 600_000)
+            scrollToText("Закрити", down = true)
+            clickText("Закрити")
+            waitFor(20_000, "maps dialog closed") {
+                device.findObjects(By.text("Карти та оновлення")).isEmpty()
+            }
+
+            waitFor(120_000, "GPS position on the dashboard") {
+                hasTextContains("Точність:") || hasTextContains("Позиція: за датчиками")
+            }
+
+            enterSearchText("Нікополь")
+            clickText("Знайти")
+            waitFor(240_000, "Nikopol search result with route button") {
+                device.findObjects(By.text("Побудувати маршрут")).any { it.isEnabled }
+            }
+            Thread.sleep(1_000)
+            capture("screen-route-button.png")
+            clickText("Побудувати маршрут")
+            waitText("Почати навігацію", 300_000)
+            waitFor(240_000, "route panel alert info") {
+                hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
+                    hasTextContains("Тривог в Україні") || hasTextContains("Тривоги недоступні")
+            }
+            Thread.sleep(1_500)
+            capture("screen-route-built.png")
+
+            clickText("Почати навігацію")
+            waitText("Навігація: Нікополь", 60_000)
+            waitText("Увімкніть фари", 60_000)
+            Thread.sleep(1_500)
+            capture("screen-headlight-reminder.png")
+
+            clickText("Завершити")
+            waitText("Скасувати", 60_000)
+            clickText("Скасувати")
+            waitFor(60_000, "dashboard after route test") {
+                hasText("Слідувати: увімкн.") || hasText("Слідувати") || hasText("В центр")
+            }
+
+            // The reminder turned on when the route was built and is saved.
+            val settings = device.findObject(By.desc("Налаштування"))
+            assertTrue("settings button not found", settings != null)
+            settings!!.click()
+            waitText("Налаштування", 20_000)
+            scrollToText("Нагадування про фари", down = true)
+            waitFor(20_000, "headlight reminder setting is on") {
+                hasTextContains("Увімкнено: нагадує про фари під час навігації")
+            }
+            Thread.sleep(1_500)
+            capture("screen-headlight-setting.png")
+            scrollToText("Закрити", down = true)
+            clickText("Закрити")
+        } catch (e: Throwable) {
+            capture("screen-route-headlight-fail.png")
             throw e
         }
     }
