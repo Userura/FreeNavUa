@@ -3,6 +3,7 @@ package ua.freenav.app.offline
 /** Common interface for one road graph file and a merged graph of several regions. */
 interface RoadGraph {
     val nodeCount: Int
+    val edgeCount: Int
     fun lat(i: Int): Double
     fun lon(i: Int): Double
     fun edgeStart(node: Int): Int

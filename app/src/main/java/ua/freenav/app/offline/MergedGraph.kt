@@ -26,7 +26,7 @@ class MergedGraph private constructor(
 ) : RoadGraph {
 
     override val nodeCount: Int get() = latE7.size
-    val edgeCount: Int get() = to.size
+    override val edgeCount: Int get() = to.size
 
     override fun lat(i: Int): Double = latE7[i] * 1e-7
     override fun lon(i: Int): Double = lonE7[i] * 1e-7

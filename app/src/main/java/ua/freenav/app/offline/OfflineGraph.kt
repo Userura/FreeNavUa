@@ -21,7 +21,7 @@ import kotlin.math.sqrt
 class OfflineGraph private constructor(
     private val buf: ByteBuffer,
     override val nodeCount: Int,
-    val edgeCount: Int,
+    override val edgeCount: Int,
     val minLat: Double,
     val minLon: Double,
     val maxLat: Double,
