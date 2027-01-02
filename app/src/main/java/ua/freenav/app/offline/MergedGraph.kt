@@ -98,18 +98,13 @@ class MergedGraph private constructor(
                     val lonMax = min(a.maxLon, b.maxLon)
                     if (latMax < latMin || lonMax < lonMin) continue
                     val left = HashMap<Long, Int>()
+                    // The grid box returns whole cells, which can extend past the overlap
+                    // by one cell. Extra nodes do not hurt: only equal coordinates match.
                     a.forEachNodeInBox(latMin, lonMin, latMax, lonMax) { n ->
-                        val la = a.lat(n)
-                        val lo = a.lon(n)
-                        if (la < latMin || la > latMax || lo < lonMin || lo > lonMax) return@forEachNodeInBox
-                        val key = coordKey(la, lo)
-                        left.putIfAbsent(key, nodeBase[i] + n)
+                        left.putIfAbsent(coordKey(a.lat(n), a.lon(n)), nodeBase[i] + n)
                     }
                     b.forEachNodeInBox(latMin, lonMin, latMax, lonMax) { n ->
-                        val la = b.lat(n)
-                        val lo = b.lon(n)
-                        if (la < latMin || la > latMax || lo < lonMin || lo > lonMax) return@forEachNodeInBox
-                        val g = left[coordKey(la, lo)] ?: return@forEachNodeInBox
+                        val g = left[coordKey(b.lat(n), b.lon(n))] ?: return@forEachNodeInBox
                         addPair(g, nodeBase[j] + n)
                     }
                 }
