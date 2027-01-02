@@ -488,7 +488,7 @@ class OfflineManager(private val context: Context) {
 
     private fun updateMap(s: OfflineUiState): OfflineUiState {
         // The map of the selected region, or the old whole-country map.
-        val mapInfo = s.files.firstOrNull { it.info.fileName.endsWith(".pmtiles") }
+        val mapInfo = s.files.firstOrNull { it.info.fileName.endsWith(".pmtiles") }?.info
             ?: if (s.regionId.isBlank()) s.manifest?.files?.firstOrNull { it.fileName.endsWith(".pmtiles") } else null
         val mapFile = if (mapInfo != null) File(dataDir, mapInfo.fileName) else File(dataDir, OfflineData.MAP_FILE)
         val keyId = mapInfo?.id ?: MAP_ID
