@@ -386,7 +386,7 @@ abstract class SmokeTestBase {
             selectRegions("місто Київ", "Київська область", "Житомирська область")
             Thread.sleep(1_500)
             capture("screen-dark-regions.png")
-            scrollToText("Завантажити всі файли", down = true)
+            // The button stays right under the region picker on this dialog.
             clickText("Завантажити всі файли")
             waitText("Усі файли завантажено", 700_000)
             Thread.sleep(1_500)
