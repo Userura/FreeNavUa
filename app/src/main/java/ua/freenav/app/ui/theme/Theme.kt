@@ -27,73 +27,74 @@ import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.delay
 import java.util.Calendar
 
-// Black and dark orange design: black surfaces, dark orange accent, bold type, round shapes.
+// Option A (light): white panels, orange accent, dark text, soft edges.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFE65100),
-    onPrimary = Color(0xFF000000),
-    primaryContainer = Color(0xFFFFDBC8),
+    primary = Color(0xFFF26B1D),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE3D1),
     onPrimaryContainer = Color(0xFF3D1800),
-    secondary = Color(0xFF8A4D24),
+    secondary = Color(0xFF5F6E76),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDCC4),
-    onSecondaryContainer = Color(0xFF2D1600),
-    tertiary = Color(0xFF7A3E00),
+    secondaryContainer = Color(0xFFFFE3D1),
+    onSecondaryContainer = Color(0xFF3D1800),
+    tertiary = Color(0xFF1E8CA8),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFDBC9),
-    onTertiaryContainer = Color(0xFF2A1200),
+    tertiaryContainer = Color(0xFFD5EEF5),
+    onTertiaryContainer = Color(0xFF0A3440),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFFFCFA),
-    onBackground = Color(0xFF1F1A17),
-    surface = Color(0xFFFFFCFA),
-    onSurface = Color(0xFF1F1A17),
-    surfaceVariant = Color(0xFFF4E3D9),
-    onSurfaceVariant = Color(0xFF4E433C),
-    outline = Color(0xFF8A7265),
-    outlineVariant = Color(0xFFDCC7BA),
-    surfaceDim = Color(0xFFF1E8E2),
-    surfaceBright = Color(0xFFFFFCFA),
+    background = Color(0xFFF2F5F4),
+    onBackground = Color(0xFF16242E),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF16242E),
+    surfaceVariant = Color(0xFFF1F4F4),
+    onSurfaceVariant = Color(0xFF66757D),
+    outline = Color(0xFF9AA9AE),
+    outlineVariant = Color(0xFFE1E7E8),
+    surfaceDim = Color(0xFFE4EAE9),
+    surfaceBright = Color(0xFFFFFFFF),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF8F3),
-    surfaceContainer = Color(0xFFFFF2EA),
-    surfaceContainerHigh = Color(0xFFFDEBE0),
-    surfaceContainerHighest = Color(0xFFF7E4D8)
+    surfaceContainerLow = Color(0xFFF7F9F9),
+    surfaceContainer = Color(0xFFF4F7F6),
+    surfaceContainerHigh = Color(0xFFFFFFFF),
+    surfaceContainerHighest = Color(0xFFEEF2F2)
 )
 
+// Option B (dark): graphite surfaces, amber accent, bright text, high contrast.
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF57C00),
-    onPrimary = Color(0xFF1F1000),
-    primaryContainer = Color(0xFF5A2A00),
-    onPrimaryContainer = Color(0xFFFFDBC8),
-    secondary = Color(0xFFFFB68A),
-    onSecondary = Color(0xFF3A1A00),
-    secondaryContainer = Color(0xFF5A3418),
-    onSecondaryContainer = Color(0xFFFFDCC4),
-    tertiary = Color(0xFFFFB77C),
-    onTertiary = Color(0xFF3A1A00),
-    tertiaryContainer = Color(0xFF5A2F00),
-    onTertiaryContainer = Color(0xFFFFDDBB),
+    primary = Color(0xFFFFB020),
+    onPrimary = Color(0xFF1B2022),
+    primaryContainer = Color(0xFF4A3610),
+    onPrimaryContainer = Color(0xFFFFE2B0),
+    secondary = Color(0xFF9EACAF),
+    onSecondary = Color(0xFF13191C),
+    secondaryContainer = Color(0xFF2B3437),
+    onSecondaryContainer = Color(0xFFDDE6E7),
+    tertiary = Color(0xFF49B6D1),
+    onTertiary = Color(0xFF08262E),
+    tertiaryContainer = Color(0xFF143A45),
+    onTertiaryContainer = Color(0xFFC9EEF7),
     error = Color(0xFFFF8A80),
     onError = Color(0xFF3A0000),
     errorContainer = Color(0xFF7A1212),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF000000),
-    onBackground = Color(0xFFF5F5F5),
-    surface = Color(0xFF000000),
-    onSurface = Color(0xFFF5F5F5),
-    surfaceVariant = Color(0xFF222222),
-    onSurfaceVariant = Color(0xFFD6D6D6),
-    outline = Color(0xFF9A9A9A),
-    outlineVariant = Color(0xFF3A3A3A),
-    surfaceDim = Color(0xFF000000),
-    surfaceBright = Color(0xFF2A2A2A),
-    surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF0D0D0D),
-    surfaceContainer = Color(0xFF141414),
-    surfaceContainerHigh = Color(0xFF1C1C1C),
-    surfaceContainerHighest = Color(0xFF262626)
+    background = Color(0xFF13191C),
+    onBackground = Color(0xFFF4F7F7),
+    surface = Color(0xFF13191C),
+    onSurface = Color(0xFFF4F7F7),
+    surfaceVariant = Color(0xFF1B2326),
+    onSurfaceVariant = Color(0xFF9EACAF),
+    outline = Color(0xFF6E7C80),
+    outlineVariant = Color(0xFF303B3F),
+    surfaceDim = Color(0xFF0B0F11),
+    surfaceBright = Color(0xFF2A3336),
+    surfaceContainerLowest = Color(0xFF0B0F11),
+    surfaceContainerLow = Color(0xFF0F1416),
+    surfaceContainer = Color(0xFF171E21),
+    surfaceContainerHigh = Color(0xFF13191C),
+    surfaceContainerHighest = Color(0xFF1B2326)
 )
 
 // Compact shapes: menus and dialogs take less space.
@@ -126,30 +127,30 @@ private val ExpressiveTypography = Typography().let { base ->
 @Composable
 fun isDarkColors(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-/** Top panels over the map: see-through black (or cream) glass, so the map shows behind. */
+/** Top panels over the map: white (or graphite) cards, the map stays almost hidden behind. */
 @Composable
 fun acrylicSurfaceColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.55f else 0.62f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.94f else 0.97f)
 
-/** Bottom panels over the map: same see-through glass. */
+/** Bottom panels over the map: same card surface. */
 @Composable
 fun acrylicBottomPanelColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.55f else 0.62f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.94f else 0.97f)
 
-/** Dialog cards: more dense glass, so the controls under the dialog never show through the text. */
+/** Dialog cards: nearly solid, so the controls under the dialog never show through the text. */
 @Composable
 fun acrylicDialogColor(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.82f else 0.88f)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (isDarkColors()) 0.98f else 0.99f)
 
-/** Thin dark orange edge, like the border of Windows 11 acrylic panels. */
+/** Thin neutral edge of the cards and panels. */
 @Composable
 fun acrylicBorder(): BorderStroke =
-    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkColors()) 0.45f else 0.55f))
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
-/** Border for outlined buttons: theme color, never gray. */
+/** Border for outlined buttons: soft neutral edge. */
 @Composable
 fun glassButtonBorder(): BorderStroke =
-    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 /** Switch without a gray outline: the track edge and thumb use the theme color. */
 @Composable

@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -652,14 +653,14 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                             }
                         }
                     }
-                    FilledTonalButton(
+                    Button(
                         onClick = {
                             focusManager.clearFocus()
                             viewModel.search()
                         },
                         enabled = !routeState.searching,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
                             .padding(start = 3.dp)
                             .height(36.dp)
@@ -1050,7 +1051,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
             }
         }
 
-        // Windows 11 style map controls: my location, 3D view, zoom in, zoom out.
+        // Round map controls: my location, 3D view, zoom in, zoom out.
         // In landscape they sit in a row under the search bar, clear of the bottom panel.
         MapControls(
             modifier = Modifier
@@ -2451,10 +2452,10 @@ private fun Dashboard(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = state.speedKmh.toString(),
-                fontSize = 30.sp,
-                lineHeight = 32.sp,
+                fontSize = 34.sp,
+                lineHeight = 36.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = " км/год",
@@ -2509,7 +2510,7 @@ private fun Dashboard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            FilledTonalButton(
+            Button(
                 onClick = onToggleFollow,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -2533,9 +2534,10 @@ private fun Dashboard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilledTonalButton(
+            OutlinedButton(
                 onClick = onOpenMaps,
                 shape = CircleShape,
+                border = acrylicBorder(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -2546,7 +2548,8 @@ private fun Dashboard(
                     text = if (mapsReady) "Карти: завантажено · керувати" else "Карти: не завантажено · завантажити",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             OutlinedButton(
@@ -3456,8 +3459,8 @@ private fun MapControls(
     onZoomOut: () -> Unit,
     onLocate: () -> Unit
 ) {
-    val locateColor = MaterialTheme.colorScheme.primary
-    val zoomInColor = MaterialTheme.colorScheme.primary
+    val locateColor = MaterialTheme.colorScheme.onSurface
+    val zoomInColor = MaterialTheme.colorScheme.onSurface
     val zoomOutColor = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable
     fun buttons() {
@@ -3501,7 +3504,7 @@ private fun MapControls(
     }
 }
 
-/** One transparent map button: coloured icon, soft press highlight and a small press scale. */
+/** One round map button: card surface, thin edge, highlight when active or pressed. */
 @Composable
 private fun FluentMapButton(
     icon: Int,
@@ -3516,7 +3519,11 @@ private fun FluentMapButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, label = "fluentPress")
-    val tint = if (enabled) color else color.copy(alpha = 0.35f)
+    val tint = when {
+        !enabled -> color.copy(alpha = 0.35f)
+        active -> MaterialTheme.colorScheme.primary
+        else -> color
+    }
     val halo = when {
         pressed -> tint.copy(alpha = 0.20f)
         active -> tint.copy(alpha = 0.16f)
@@ -3537,12 +3544,17 @@ private fun FluentMapButton(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
-                .background(halo, CircleShape),
+                .shadow(4.dp, CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .then(
+                    if (halo != Color.Transparent) Modifier.background(halo, CircleShape) else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (text != null) {
