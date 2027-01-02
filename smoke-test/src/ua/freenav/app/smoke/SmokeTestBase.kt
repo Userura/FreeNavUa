@@ -200,13 +200,14 @@ abstract class SmokeTestBase {
             waitText("Карти та оновлення", 20_000)
             clickText("Перевірити оновлення")
             waitText("Карта України", 120_000)
-            // Download only the Kyiv oblast region: the emulator GPS is in Kyiv
-            // and Brovary is inside the same region.
-            selectRegion("Київська область")
+            // Download two neighboring regions: the emulator GPS is in Kyiv
+            // (Kyiv oblast) and the destination Zhytomyr is in Zhytomyr oblast.
+            // The route must cross the border between the two regional graphs.
+            selectRegions("Київська область", "Житомирська область")
 
-            // Search data for Brovary and the regional road graph for routing.
-            downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
-            downloadFromCard("Дороги для маршрутів", down = false, timeoutMs = 600_000)
+            scrollToText("Завантажити всі файли", down = true)
+            clickText("Завантажити всі файли")
+            waitText("Усі файли завантажено", 700_000)
             scrollToText("Закрити", down = true)
             clickText("Закрити")
             waitFor(20_000, "maps dialog closed") {
@@ -217,9 +218,9 @@ abstract class SmokeTestBase {
                 hasTextContains("Точність:") || hasTextContains("Позиція: за датчиками")
             }
 
-            enterSearchText("Бровари")
+            enterSearchText("Житомир")
             clickText("Знайти")
-            waitFor(240_000, "Brovary search result with route button") {
+            waitFor(240_000, "Zhytomyr search result with route button") {
                 device.findObjects(By.text("Побудувати маршрут")).any { it.isEnabled }
             }
             Thread.sleep(1_000)
@@ -234,7 +235,7 @@ abstract class SmokeTestBase {
             capture("screen-route-built.png")
 
             clickText("Почати навігацію")
-            waitText("Навігація: Бровари", 60_000)
+            waitText("Навігація: Житомир", 60_000)
             waitText("Увімкніть фари", 60_000)
             Thread.sleep(1_500)
             capture("screen-headlight-reminder.png")
@@ -836,25 +837,58 @@ abstract class SmokeTestBase {
         throw AssertionError("Text '$text' not found to click")
     }
 
-    /** Opens the region picker in the maps dialog and picks [name]. */
-    private fun selectRegion(name: String) {
+    /** Opens the region picker in the maps dialog and picks one region. */
+    private fun selectRegion(name: String) = selectRegions(name)
+
+    /** Opens the region picker and picks several regions, then closes the list. */
+    private fun selectRegions(vararg names: String) {
         val picker = device.findObjects(By.text(Pattern.compile("^Регіон:.*")))
             .firstOrNull { it.isEnabled && it.visibleBounds.width() > 0 }
         assertTrue("region picker not found", picker != null)
         picker!!.click()
         Thread.sleep(800)
-        val pattern = Pattern.compile("^" + Pattern.quote(name) + "( ✓)?$")
-        var node: UiObject2? = null
-        for (attempt in 0 until 10) {
-            node = device.findObjects(By.text(pattern))
-                .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
-            if (node != null) break
-            scrollDialog(down = true)
-            Thread.sleep(500)
+        // Start from an empty selection so the test controls the exact region set.
+        findTextScrolling("Очистити вибір", down = false)?.click()
+        Thread.sleep(600)
+        for (name in names) {
+            val pattern = Pattern.compile("^" + Pattern.quote(name) + "( ✓)?$")
+            var node: UiObject2? = null
+            for (attempt in 0 until 16) {
+                node = device.findObjects(By.text(pattern))
+                    .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+                if (node != null) break
+                scrollDialog(down = true)
+                Thread.sleep(500)
+            }
+            if (node == null) {
+                for (attempt in 0 until 20) {
+                    scrollDialog(down = false)
+                    Thread.sleep(350)
+                    node = device.findObjects(By.text(pattern))
+                        .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+                    if (node != null) break
+                }
+            }
+            assertTrue("region '$name' not found", node != null)
+            node!!.click()
+            Thread.sleep(700)
         }
-        assertTrue("region '$name' not found", node != null)
-        node!!.click()
+        val done = findTextScrolling("Готово", down = false)
+        assertTrue("region picker done button not found", done != null)
+        done!!.click()
         Thread.sleep(800)
+    }
+
+    private fun findTextScrolling(text: String, down: Boolean): UiObject2? {
+        for (attempt in 0 until 24) {
+            dismissAnr()
+            val node = device.findObjects(By.text(text))
+                .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+            if (node != null) return node
+            scrollDialog(down)
+            Thread.sleep(400)
+        }
+        return null
     }
 
     /** The button with [buttonText] that belongs to the row titled [title]. */

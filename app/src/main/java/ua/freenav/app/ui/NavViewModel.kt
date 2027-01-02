@@ -279,6 +279,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Switches the region whose map, roads and search files are used. */
     fun selectRegion(id: String) = offline.selectRegion(id)
+    fun toggleRegion(id: String) = offline.toggleRegion(id)
+    fun clearRegions() = offline.clearRegions()
+    fun downloadAllSelectedFiles() = offline.downloadAllSelected()
 
     fun downloadFile(id: String) = offline.download(id)
 

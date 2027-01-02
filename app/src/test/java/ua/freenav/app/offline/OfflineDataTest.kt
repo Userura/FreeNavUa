@@ -318,6 +318,104 @@ class OfflineDataTest {
         assertEquals("слобожанський", OfflineSearch.normalize("Слобожанський"))
     }
 
+    @Test
+    fun mergedGraphRoutesBetweenTwoRegions() {
+        val f1 = tempFile("region-a")
+        writeGraph(
+            f1,
+            listOf(
+                TestNode(50.000, 30.000), // A
+                TestNode(50.000, 30.100), // B
+                TestNode(50.000, 30.200)  // C on the border, present in both regions
+            ),
+            listOf(
+                TestEdge(0, 1, 7000, 100, kClassPrimary),
+                TestEdge(1, 2, 7000, 100, kClassPrimary)
+            )
+        )
+        val f2 = tempFile("region-b")
+        writeGraph(
+            f2,
+            listOf(
+                TestNode(50.000, 30.200), // C on the border
+                TestNode(50.000, 30.300)  // D
+            ),
+            listOf(TestEdge(0, 1, 7000, 100, kClassPrimary))
+        )
+        val g = MergedGraph.load(listOf(f1, f2))
+        assertEquals(5, g.nodeCount)
+        assertEquals(6, g.edgeCount)
+        val options = OfflineRouter(g).routes(GeoPoint(50.000, 30.000), GeoPoint(50.000, 30.300))
+        assertTrue("no route between regions", options.isNotEmpty())
+        assertEquals(21_000.0, options[0].distanceM, 1.0)
+    }
+
+    @Test
+    fun mergedAddressIndexCombinesRegions() {
+        fun writeAddresses(
+            file: File,
+            streets: List<String>,
+            settlements: List<Triple<String, Float, Float>>,
+            groups: List<Triple<Int, Int, List<Triple<Float, Float, String>>>>
+        ) {
+            val bb = ByteBuffer.allocate(1 shl 12).order(ByteOrder.LITTLE_ENDIAN)
+            bb.put("FNUAH01\u0000".toByteArray(Charsets.ISO_8859_1))
+            fun putStr(s: String) {
+                val b = s.toByteArray(Charsets.UTF_8)
+                bb.putShort(b.size.toShort())
+                bb.put(b)
+            }
+            bb.putInt(streets.size)
+            streets.forEach { putStr(it) }
+            bb.putInt(settlements.size)
+            settlements.forEach { (name, lat, lon) ->
+                bb.putFloat(lat); bb.putFloat(lon); putStr(name)
+            }
+            bb.putInt(groups.size)
+            var rec = 0
+            groups.forEach { g ->
+                bb.putInt(g.first); bb.putInt(g.second); bb.putInt(rec); bb.putInt(g.third.size)
+                rec += g.third.size
+            }
+            bb.putInt(rec)
+            groups.forEach { g ->
+                for ((lat, lon, house) in g.third) {
+                    bb.putFloat(lat); bb.putFloat(lon)
+                    val hb = house.toByteArray(Charsets.UTF_8)
+                    val buf = ByteArray(12)
+                    System.arraycopy(hb, 0, buf, 0, minOf(hb.size, 12))
+                    bb.put(buf)
+                }
+            }
+            file.outputStream().use { it.write(bb.array(), 0, bb.position()) }
+        }
+        val f1 = tempFile("addr-a")
+        writeAddresses(
+            f1, listOf("Хрещатик"), listOf(Triple("Київ", 50.45f, 30.52f)),
+            listOf(Triple(0, 0, listOf(Triple(50.45f, 30.52f, "1"))))
+        )
+        val f2 = tempFile("addr-b")
+        writeAddresses(
+            f2, listOf("Хрещатик", "Шевченка"),
+            listOf(Triple("Київ", 50.45f, 30.52f), Triple("Бровари", 50.51f, 30.79f)),
+            listOf(
+                Triple(0, 0, listOf(Triple(50.45f, 30.52f, "2"))),
+                Triple(1, 1, listOf(Triple(50.51f, 30.79f, "7")))
+            )
+        )
+        val idx = AddressIndex.loadAll(listOf(f1, f2))!!
+        assertEquals(2, idx.streetNames.size)
+        assertEquals(2, idx.settlements.size)
+        val kyiv = idx.settlementId("київ")
+        val khreshchatyk = idx.streetNorms.indexOf("хрещатик")
+        val houses = idx.findHouses(khreshchatyk, kyiv, "2", 5, false)
+        assertEquals(1, houses.size)
+        assertEquals("2", houses[0].house)
+        val brovary = idx.settlementId("бровари")
+        val shevchenka = idx.streetNorms.indexOf("шевченка")
+        assertEquals("7", idx.findHouses(shevchenka, brovary, "7", 5, false).single().house)
+    }
+
     // ---- Optional check against the real Ukraine data pack. ----
     // Run with FREENAV_REAL_DATA=/tmp/data/out to enable.
 

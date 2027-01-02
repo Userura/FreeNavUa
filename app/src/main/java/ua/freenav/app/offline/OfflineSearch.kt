@@ -619,11 +619,8 @@ class OfflineSearch(
             }
         }
 
-        fun load(
-            stream: InputStream,
-            pois: List<Poi> = emptyList(),
-            addresses: AddressIndex? = null
-        ): OfflineSearch {
+        /** Reads places and streets from one search file. */
+        fun read(stream: InputStream): Pair<List<Place>, List<Street>> {
             DataInputStream(BufferedInputStream(stream)).use { input ->
                 val magic = ByteArray(8)
                 input.readFully(magic)
@@ -652,8 +649,17 @@ class OfflineSearch(
                     val len = readShortLE(input)
                     streets.add(Street(readName(len), lat, lon))
                 }
-                return OfflineSearch(places, streets, pois, addresses)
+                return places to streets
             }
+        }
+
+        fun load(
+            stream: InputStream,
+            pois: List<Poi> = emptyList(),
+            addresses: AddressIndex? = null
+        ): OfflineSearch {
+            val (places, streets) = read(stream)
+            return OfflineSearch(places, streets, pois, addresses)
         }
 
         private fun readIntLE(input: DataInputStream): Int = Integer.reverseBytes(input.readInt())

@@ -1236,7 +1236,9 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 state = mapsState,
                 onCheck = viewModel::checkUpdates,
                 onSetUrl = viewModel::setDataUrl,
-                onSelectRegion = viewModel::selectRegion,
+                onToggleRegion = viewModel::toggleRegion,
+                onClearRegions = viewModel::clearRegions,
+                onDownloadAll = viewModel::downloadAllSelectedFiles,
                 onDownload = viewModel::downloadFile,
                 onCancel = viewModel::cancelDownload,
                 onVerify = viewModel::verifyFile,
@@ -2626,7 +2628,9 @@ private fun MapsDialog(
     state: OfflineUiState,
     onCheck: () -> Unit,
     onSetUrl: (String) -> Unit,
-    onSelectRegion: (String) -> Unit,
+    onToggleRegion: (String) -> Unit,
+    onClearRegions: () -> Unit,
+    onDownloadAll: () -> Unit,
     onDownload: (String) -> Unit,
     onCancel: (String) -> Unit,
     onVerify: (String) -> Unit,
@@ -2655,7 +2659,7 @@ private fun MapsDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("Регіон карти", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "Можна завантажити лише свій регіон або всю Україну. Інші регіони не займають пам'ять.",
+                    text = "Можна вибрати кілька сусідніх регіонів і завантажити їх разом. Маршрути працюють між ними. Інші регіони не займають пам'ять.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2679,7 +2683,12 @@ private fun MapsDialog(
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Text(
-                                text = if (state.regionId.isNotBlank()) "Показано файли цього регіону" else "Натисніть, щоб вибрати регіон",
+                                text = when {
+                                    state.selectedRegionIds.isEmpty() -> "Натисніть, щоб вибрати регіон"
+                                    state.selectedRegionIds == listOf("all") -> "Показано файли всієї України"
+                                    state.selectedRegionIds.size > 1 -> "Обрано регіонів: ${state.selectedRegionIds.size}. Можна додавати сусідні."
+                                    else -> "Показано файли цього регіону"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2688,17 +2697,32 @@ private fun MapsDialog(
                     }
                 }
                 if (regionsOpen) {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { regionsOpen = false },
+                            modifier = Modifier.testTag("region_done_btn")
+                        ) { Text("Готово") }
+                        TextButton(
+                            onClick = onClearRegions,
+                            modifier = Modifier.testTag("region_clear_btn")
+                        ) { Text("Очистити вибір") }
+                        Text(
+                            text = "Можна кілька",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     state.regions.forEach { region ->
-                        val selected = region.id == state.regionId
+                        val selected = state.selectedRegionIds.contains(region.id)
                         Surface(
                             modifier = Modifier
                                 .padding(top = 4.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    onSelectRegion(region.id)
-                                    regionsOpen = false
-                                }
+                                .clickable { onToggleRegion(region.id) }
                                 .testTag("region_${region.id}"),
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) {
@@ -2750,7 +2774,38 @@ private fun MapsDialog(
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
+                if (state.files.isNotEmpty()) {
+                    val needCount = state.files.count {
+                        val st = it.status
+                        st is FileStatus.Missing || st is FileStatus.Failed || st is FileStatus.UpdateAvailable
+                    }
+                    Button(
+                        onClick = onDownloadAll,
+                        enabled = needCount > 0,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(top = 8.dp).height(38.dp).testTag("download_all_btn")
+                    ) {
+                        Text("Завантажити всі файли")
+                    }
+                    Text(
+                        text = if (needCount > 0) "Залишилось завантажити файлів: $needCount" else "Усі файли завантажено",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                var lastRegion = ""
                 state.files.forEach { item ->
+                    if (item.regionName.isNotBlank() && item.regionName != lastRegion) {
+                        lastRegion = item.regionName
+                        Text(
+                            text = item.regionName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
                     OfflineFileRow(item, onDownload, onCancel, onVerify, onDelete)
                 }
 

@@ -1,6 +1,8 @@
 package ua.freenav.app.offline
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -8,8 +10,10 @@ import java.io.File
  * Only the style, fonts, sprites and hazards are bundled in the APK.
  *
  * Each region has its own files: <region>.pmtiles, <region>.fnuag, <region>.fnuai,
- * <region>.fnuap and <region>.fnuah. The old all-Ukraine files keep working as the
- * "all" region (and as a fallback for data downloaded by older app versions).
+ * <region>.fnuap and <region>.fnuah. Several regions can be selected and downloaded
+ * together; their maps, search data and road graphs are combined at load time.
+ * The old all-Ukraine files keep working as the "all" region (and as a fallback
+ * for data downloaded by older app versions).
  */
 object OfflineData {
     const val DIR = "offline"
@@ -21,6 +25,7 @@ object OfflineData {
     const val ALL_REGION = "all"
     const val PREFS = "freenav_offline"
     const val KEY_REGION = "region_id"
+    const val KEY_REGIONS = "region_ids"
     private const val ASSET_MAP_SOURCE = "pmtiles://asset://offline/$MAP_FILE"
     private const val ASSET_SPRITE = "asset://offline/sprites/light"
     private const val ASSET_GLYPHS = "asset://offline/fonts/{fontstack}/{range}.pbf"
@@ -35,57 +40,78 @@ object OfflineData {
 
     private fun file(context: Context, name: String): File = File(File(context.filesDir, DIR), name)
 
-    /** Region chosen by the user (or by the first GPS fix); empty when not chosen yet. */
-    fun activeRegionId(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_REGION, null).orEmpty()
-
-    fun setActiveRegionId(context: Context, id: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_REGION, id).apply()
-    }
-
-    /** Returns the regional file when it is on the device, otherwise the old all-Ukraine file. */
-    private fun dataFile(context: Context, extension: String, legacyName: String): File? {
-        val dir = File(context.filesDir, DIR)
-        val region = activeRegionId(context)
-        if (region.isNotBlank() && region != ALL_REGION) {
-            val regional = File(dir, "$region.$extension")
-            if (regional.isFile && regional.length() > 0) return regional
+    /** Regions chosen by the user (or by the first GPS fix). */
+    fun selectedRegionIds(context: Context): List<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_REGIONS)) {
+            return prefs.getString(KEY_REGIONS, "").orEmpty()
+                .split(',').map { it.trim() }.filter { it.isNotEmpty() }
         }
-        val legacy = File(dir, legacyName)
-        return if (legacy.isFile && legacy.length() > 0) legacy else null
+        val old = prefs.getString(KEY_REGION, null)
+        return if (old.isNullOrBlank()) emptyList() else listOf(old)
     }
 
-    fun hasGraph(context: Context): Boolean = dataFile(context, "fnuag", GRAPH_FILE) != null
+    fun setSelectedRegionIds(context: Context, ids: List<String>) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_REGIONS, ids.joinToString(",")).apply()
+    }
 
-    fun hasSearch(context: Context): Boolean = dataFile(context, "fnuai", SEARCH_FILE) != null
+    /** Returns the files of the selected regions that are on the device, or the old all-Ukraine file. */
+    private fun dataFiles(context: Context, extension: String, legacyName: String): List<File> {
+        val dir = File(context.filesDir, DIR)
+        val out = ArrayList<File>()
+        for (id in selectedRegionIds(context)) {
+            if (id == ALL_REGION) continue
+            val f = File(dir, "$id.$extension")
+            if (f.isFile && f.length() > 0) out.add(f)
+        }
+        if (out.isNotEmpty()) return out
+        val legacy = File(dir, legacyName)
+        return if (legacy.isFile && legacy.length() > 0) listOf(legacy) else emptyList()
+    }
 
-    fun hasPois(context: Context): Boolean = dataFile(context, "fnuap", POIS_FILE) != null
+    fun hasGraph(context: Context): Boolean = dataFiles(context, "fnuag", GRAPH_FILE).isNotEmpty()
 
-    fun hasAddresses(context: Context): Boolean = dataFile(context, "fnuah", ADDRESSES_FILE) != null
+    fun hasSearch(context: Context): Boolean = dataFiles(context, "fnuai", SEARCH_FILE).isNotEmpty()
 
-    fun loadGraph(context: Context): OfflineGraph =
-        OfflineGraph.load(dataFile(context, "fnuag", GRAPH_FILE) ?: file(context, GRAPH_FILE))
+    fun hasPois(context: Context): Boolean = dataFiles(context, "fnuap", POIS_FILE).isNotEmpty()
+
+    fun hasAddresses(context: Context): Boolean = dataFiles(context, "fnuah", ADDRESSES_FILE).isNotEmpty()
+
+    fun loadGraph(context: Context): RoadGraph {
+        val files = dataFiles(context, "fnuag", GRAPH_FILE)
+        if (files.isEmpty()) return OfflineGraph.load(file(context, GRAPH_FILE))
+        return MergedGraph.load(files)
+    }
 
     fun loadSearch(context: Context): OfflineSearch {
-        val pois = dataFile(context, "fnuap", POIS_FILE)?.let { f ->
+        val pois = dataFiles(context, "fnuap", POIS_FILE).flatMap { f ->
             f.inputStream().use { OfflineSearch.loadPois(it) }
-        } ?: emptyList()
-        val addresses = dataFile(context, "fnuah", ADDRESSES_FILE)?.let { AddressIndex.load(it) }
-        val searchFile = dataFile(context, "fnuai", SEARCH_FILE) ?: file(context, SEARCH_FILE)
-        return searchFile.inputStream().use { OfflineSearch.load(it, pois, addresses) }
+        }
+        val addresses = AddressIndex.loadAll(dataFiles(context, "fnuah", ADDRESSES_FILE))
+        val searchFiles = dataFiles(context, "fnuai", SEARCH_FILE)
+        if (searchFiles.isEmpty()) {
+            return file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it, pois, addresses) }
+        }
+        val places = ArrayList<OfflineSearch.Place>()
+        val streets = ArrayList<OfflineSearch.Street>()
+        for (f in searchFiles) {
+            val (p, s) = f.inputStream().use { OfflineSearch.read(it) }
+            places.addAll(p)
+            streets.addAll(s)
+        }
+        return OfflineSearch(places, streets, pois, addresses)
     }
 
     /**
-     * Style URI for MapLibre. With the map file present it points the style source
-     * to the downloaded pmtiles file; otherwise a blank background style is used.
+     * Style URI for MapLibre. With map files present the style has one vector
+     * source per selected region, so several regional maps show together.
      */
     fun mapStyleUri(context: Context, dark: Boolean = false): String {
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        val mapFile = dataFile(context, "pmtiles", MAP_FILE)
+        val mapFiles = dataFiles(context, "pmtiles", MAP_FILE)
         val target = File(dir, if (dark) STYLE_DARK_FILE else STYLE_FILE)
-        val style = if (mapFile != null) {
+        val style = if (mapFiles.isNotEmpty()) {
             // MapLibre reads sprites and fonts by random access; APK assets fail there,
             // so copy them to app storage and reference them with file:// URLs.
             val sprites = File(dir, SPRITES_DIR)
@@ -93,15 +119,50 @@ object OfflineData {
             copyAssetDir(context, "$DIR/sprites", sprites)
             copyAssetDir(context, "$DIR/fonts", fonts)
             val styleName = if (dark) "style_dark.json" else "style_light.json"
-            context.assets.open("$DIR/$styleName").bufferedReader().use { it.readText() }
-                .replace(ASSET_MAP_SOURCE, "pmtiles://file://${mapFile.absolutePath}")
+            val base = context.assets.open("$DIR/$styleName").bufferedReader().use { it.readText() }
                 .replace(ASSET_SPRITE, "file://${File(sprites, "light").absolutePath}")
                 .replace(ASSET_GLYPHS, "file://${fonts.absolutePath}/{fontstack}/{range}.pbf")
+            if (mapFiles.size == 1) {
+                base.replace(ASSET_MAP_SOURCE, "pmtiles://file://${mapFiles[0].absolutePath}")
+            } else {
+                buildRegionStyle(base, mapFiles)
+            }
         } else {
             if (dark) BLANK_DARK_STYLE else BLANK_STYLE
         }
         target.writeText(style)
         return "file://${target.absolutePath}"
+    }
+
+    /** Duplicates the Protomaps layers for each regional map source. */
+    private fun buildRegionStyle(base: String, mapFiles: List<File>): String {
+        val root = JSONObject(base)
+        val sources = root.getJSONObject("sources")
+        val template = sources.getJSONObject("protomaps")
+        sources.remove("protomaps")
+        for ((idx, f) in mapFiles.withIndex()) {
+            val src = JSONObject(template.toString())
+            src.put("url", "pmtiles://file://${f.absolutePath}")
+            sources.put("protomaps_$idx", src)
+        }
+        val layers = root.getJSONArray("layers")
+        val outLayers = JSONArray()
+        for (i in 0 until layers.length()) {
+            val layer = layers.getJSONObject(i)
+            if (layer.optString("source") == "protomaps") {
+                val baseId = layer.getString("id")
+                for (idx in mapFiles.indices) {
+                    val copy = JSONObject(layer.toString())
+                    copy.put("id", "${baseId}_r$idx")
+                    copy.put("source", "protomaps_$idx")
+                    outLayers.put(copy)
+                }
+            } else {
+                outLayers.put(layer)
+            }
+        }
+        root.put("layers", outLayers)
+        return root.toString()
     }
 
     /** Copies an asset directory with its files to app storage, once. */

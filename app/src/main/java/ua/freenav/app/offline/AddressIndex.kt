@@ -333,6 +333,137 @@ class AddressIndex private constructor(
             return load(ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN))
         }
 
+        private data class RawRec(val lat: Float, val lon: Float, val house: ByteArray)
+        private data class RawSettlement(val lat: Float, val lon: Float, val name: String)
+        private data class GroupKey(val streetNorm: String, val settlementNorm: String)
+
+        /**
+         * Loads several regional address files as one index. Street and settlement
+         * names are merged by normalized name, so groups on a region border join.
+         */
+        fun loadAll(files: List<java.io.File>): AddressIndex? {
+            if (files.isEmpty()) return null
+            if (files.size == 1) return load(files[0])
+            val streets = HashMap<String, String>()
+            val settlements = HashMap<String, RawSettlement>()
+            val groups = LinkedHashMap<GroupKey, ArrayList<RawRec>>()
+            for (file in files) {
+                val bb = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+                val magic = ByteArray(8)
+                bb.get(magic)
+                if (String(magic, Charsets.ISO_8859_1) != MAGIC) {
+                    throw IllegalStateException("Пошкоджений файл адрес")
+                }
+                fun readString(): String {
+                    val len = bb.short.toInt() and 0xFFFF
+                    val b = ByteArray(len)
+                    bb.get(b)
+                    return String(b, Charsets.UTF_8)
+                }
+                val streetCount = bb.int
+                val localStreets = ArrayList<String>(streetCount)
+                for (i in 0 until streetCount) {
+                    val name = readString()
+                    localStreets.add(name)
+                    val norm = OfflineSearch.normalize(name)
+                    if (!streets.containsKey(norm)) streets[norm] = name
+                }
+                val settlementCount = bb.int
+                val localSettlements = ArrayList<String>(settlementCount)
+                for (i in 0 until settlementCount) {
+                    val lat = bb.float
+                    val lon = bb.float
+                    val name = readString()
+                    localSettlements.add(name)
+                    val norm = OfflineSearch.normalize(name)
+                    if (!settlements.containsKey(norm)) {
+                        settlements[norm] = RawSettlement(lat, lon, name)
+                    }
+                }
+                val localGroupCount = bb.int
+                val gStreet = IntArray(localGroupCount)
+                val gSettlement = IntArray(localGroupCount)
+                val gStart = IntArray(localGroupCount)
+                val gCount = IntArray(localGroupCount)
+                for (i in 0 until localGroupCount) {
+                    gStreet[i] = bb.int
+                    gSettlement[i] = bb.int
+                    gStart[i] = bb.int
+                    gCount[i] = bb.int
+                }
+                bb.int // record count
+                val recordsOffset = bb.position()
+                for (i in 0 until localGroupCount) {
+                    val key = GroupKey(
+                        OfflineSearch.normalize(localStreets[gStreet[i]]),
+                        OfflineSearch.normalize(localSettlements[gSettlement[i]])
+                    )
+                    val list = groups.getOrPut(key) { ArrayList(gCount[i]) }
+                    val start = gStart[i]
+                    val end = start + gCount[i]
+                    for (rec in start until end) {
+                        val off = recordsOffset + rec * RECORD_BYTES
+                        val lat = bb.getFloat(off)
+                        val lon = bb.getFloat(off + 4)
+                        val house = ByteArray(HOUSE_FIELD)
+                        for (b in 0 until HOUSE_FIELD) {
+                            val v = bb.get(off + 8 + b).toInt() and 0xFF
+                            if (v != 0) house[b] = v.toByte()
+                        }
+                        list.add(RawRec(lat, lon, house))
+                    }
+                }
+            }
+            val streetNorms = streets.keys.sorted()
+            val settlementNorms = settlements.keys.sorted()
+            val streetId = HashMap<String, Int>(streetNorms.size)
+            for (i in streetNorms.indices) streetId[streetNorms[i]] = i
+            val settlementId = HashMap<String, Int>(settlementNorms.size)
+            for (i in settlementNorms.indices) settlementId[settlementNorms[i]] = i
+            val mergedGroups = groups.entries.map { (key, recs) ->
+                Triple(streetId[key.streetNorm] ?: 0, settlementId[key.settlementNorm] ?: 0, recs)
+            }.sortedWith(compareBy<Triple<Int, Int, ArrayList<RawRec>>> { it.first }.thenByDescending { it.third.size })
+            val totalRecords = mergedGroups.sumOf { it.third.size }
+
+            val out = java.io.ByteArrayOutputStream()
+            fun putInt(v: Int) {
+                out.write(v and 0xFF); out.write((v ushr 8) and 0xFF)
+                out.write((v ushr 16) and 0xFF); out.write((v ushr 24) and 0xFF)
+            }
+            fun putShort(v: Int) { out.write(v and 0xFF); out.write((v ushr 8) and 0xFF) }
+            fun putFloat(v: Float) = putInt(java.lang.Float.floatToRawIntBits(v))
+            fun putString(s: String) {
+                val b = s.toByteArray(Charsets.UTF_8)
+                putShort(b.size)
+                out.write(b)
+            }
+            out.write(MAGIC.toByteArray(Charsets.ISO_8859_1))
+            putInt(streetNorms.size)
+            for (norm in streetNorms) putString(streets[norm]!!)
+            putInt(settlementNorms.size)
+            for (norm in settlementNorms) {
+                val s = settlements[norm]!!
+                putFloat(s.lat)
+                putFloat(s.lon)
+                putString(s.name)
+            }
+            putInt(mergedGroups.size)
+            var start = 0
+            for ((si, sei, recs) in mergedGroups) {
+                putInt(si); putInt(sei); putInt(start); putInt(recs.size)
+                start += recs.size
+            }
+            putInt(totalRecords)
+            for ((_, _, recs) in mergedGroups) {
+                for (r in recs) {
+                    putFloat(r.lat)
+                    putFloat(r.lon)
+                    out.write(r.house)
+                }
+            }
+            return load(ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN))
+        }
+
         private fun load(buf: ByteBuffer): AddressIndex {
             val magic = ByteArray(8)
             buf.get(magic)

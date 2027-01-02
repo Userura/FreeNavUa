@@ -40,28 +40,28 @@ class OfflineGraph private constructor(
     private val cellOff: Int,
     private val gridNodesOff: Int,
     private val mapped: MappedByteBuffer?
-) {
+) : RoadGraph {
 
-    fun lat(i: Int): Double = buf.getInt(latOff + i * 4) * 1e-7
-    fun lon(i: Int): Double = buf.getInt(lonOff + i * 4) * 1e-7
+    override fun lat(i: Int): Double = buf.getInt(latOff + i * 4) * 1e-7
+    override fun lon(i: Int): Double = buf.getInt(lonOff + i * 4) * 1e-7
 
-    fun edgeStart(node: Int): Int = buf.getInt(offsetsOff + node * 4)
-    fun edgeEnd(node: Int): Int = buf.getInt(offsetsOff + (node + 1) * 4)
-    fun edgeTo(e: Int): Int = buf.getInt(toOff + e * 4)
-    fun edgeDist(e: Int): Int = buf.getInt(distOff + e * 4)
-    fun edgeMeta(e: Int): Int = buf.getShort(metaOff + e * 2).toInt() and 0xFFFF
-    fun edgeSpeedKmh(e: Int): Int = (edgeMeta(e) ushr 8) and 0xFF
+    override fun edgeStart(node: Int): Int = buf.getInt(offsetsOff + node * 4)
+    override fun edgeEnd(node: Int): Int = buf.getInt(offsetsOff + (node + 1) * 4)
+    override fun edgeTo(e: Int): Int = buf.getInt(toOff + e * 4)
+    override fun edgeDist(e: Int): Int = buf.getInt(distOff + e * 4)
+    override fun edgeMeta(e: Int): Int = buf.getShort(metaOff + e * 2).toInt() and 0xFFFF
+    override fun edgeSpeedKmh(e: Int): Int = (edgeMeta(e) ushr 8) and 0xFF
     fun edgeClass(e: Int): Int = edgeMeta(e) and 7
     fun edgeIsDirt(e: Int): Boolean = (edgeMeta(e) and 8) != 0
 
     /** Max weight limit in tonnes (rounded up); 0 = no limit in OSM. */
-    fun edgeWeightLimitT(e: Int): Int = buf.get(weightOff + e).toInt() and 0xFF
+    override fun edgeWeightLimitT(e: Int): Int = buf.get(weightOff + e).toInt() and 0xFF
 
     /** Max height limit in decimetres; 0 = no limit in OSM. */
-    fun edgeHeightLimitDm(e: Int): Int = buf.get(heightOff + e).toInt() and 0xFF
+    override fun edgeHeightLimitDm(e: Int): Int = buf.get(heightOff + e).toInt() and 0xFF
 
     /** Nearest graph node to the given point. */
-    fun nearestNode(lat: Double, lon: Double): Int {
+    override fun nearestNode(lat: Double, lon: Double): Int {
         var cx0 = ((lon - minLon) / cellDeg).toInt()
         var cy0 = ((lat - minLat) / cellDeg).toInt()
         cx0 = cx0.coerceIn(0, gridX - 1)

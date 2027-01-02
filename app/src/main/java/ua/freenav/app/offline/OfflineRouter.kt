@@ -6,12 +6,12 @@ import kotlin.math.cos
 import kotlin.math.sqrt
 
 /**
- * Local A* router over [OfflineGraph]. Works without internet.
+ * Local A* router over [RoadGraph]. Works without internet.
  * Profiles give different variants: fastest, shortest, avoid dirt roads.
  * Truck routes skip dirt roads and edges with a weight/height limit below
  * the truck limits ([TRUCK_WEIGHT_T], [TRUCK_HEIGHT_DM]).
  */
-class OfflineRouter(val graph: OfflineGraph) {
+class OfflineRouter(val graph: RoadGraph) {
 
     enum class Profile(val title: String, val dirtPenalty: Double, val useDistance: Boolean, val truck: Boolean = false) {
         FASTEST("найшвидший", 1.0, false),
