@@ -522,6 +522,62 @@ class OfflineDataTest {
         assertEquals("7", idx.findHouses(shevchenka, brovary, "7", 5, false).single().house)
     }
 
+    // ---- Check against real regional road graphs. ----
+    // Run with FREENAV_REAL_REGIONS=/path/to/folder containing
+    // kyiv-oblast.fnuag, zhytomyr.fnuag and rivne.fnuag.
+
+    @Test
+    fun realRegionsMergedRouteVariantsAndTruck() {
+        val dirPath = System.getenv("FREENAV_REAL_REGIONS")
+        assumeTrue("FREENAV_REAL_REGIONS not set", dirPath != null)
+        val dir = File(dirPath!!)
+        val files = listOf("kyiv-oblast", "zhytomyr", "rivne").map { File(dir, "$it.fnuag") }
+        for (f in files) assertTrue("missing regional graph ${f.path}", f.isFile && f.length() > 0)
+
+        val graph = MergedGraph.load(files)
+        assertTrue("merged graph is smaller than one region", graph.nodeCount > OfflineGraph.load(files[0]).nodeCount)
+        val router = OfflineRouter(graph)
+        // Kyiv city centre to Rivne city centre: the route crosses Zhytomyr oblast
+        // and both borders between the three regional graphs.
+        val start = GeoPoint(50.4501, 30.5234)
+        val goal = GeoPoint(50.6199, 26.2516)
+
+        val options = router.routes(start, goal)
+        assertTrue("no route between Kyiv and Rivne", options.isNotEmpty())
+        assertTrue(
+            "expected fastest and shortest variants, got ${options.map { it.distanceM }}",
+            options.size >= 2
+        )
+        val fastest = options[0]
+        val shortest = options[1]
+        assertTrue("fastest distance ${fastest.distanceM}", fastest.distanceM in 250_000.0..550_000.0)
+        assertTrue("shortest distance ${shortest.distanceM}", shortest.distanceM in 250_000.0..550_000.0)
+        assertTrue(
+            "shortest is longer than fastest: ${shortest.distanceM} > ${fastest.distanceM}",
+            shortest.distanceM <= fastest.distanceM + 1.0
+        )
+        assertTrue(
+            "fastest is slower than shortest: ${fastest.durationS} > ${shortest.durationS}",
+            fastest.durationS <= shortest.durationS + 1.0
+        )
+        assertTrue("route does not cross Zhytomyr oblast", fastest.points.any {
+            it.lon in 27.5..28.9 && it.lat in 50.0..51.0
+        })
+        assertTrue("route does not reach Rivne", fastest.points.any { it.lon < 26.6 })
+
+        val truck = router.routes(start, goal, truck = true)
+        assertTrue("no truck route between Kyiv and Rivne", truck.isNotEmpty())
+        assertTrue("truck distance ${truck[0].distanceM}", truck[0].distanceM in 250_000.0..650_000.0)
+        assertTrue("truck route too short", truck[0].points.size > 20)
+        assertTrue("truck route does not reach Rivne", truck[0].points.any { it.lon < 26.6 })
+
+        // Router arrays are reused: normal routes must stay the same after truck calls.
+        val again = router.routes(start, goal)
+        assertEquals(options.size, again.size)
+        assertEquals(fastest.points, again[0].points)
+        assertEquals(shortest.points, again[1].points)
+    }
+
     // ---- Optional check against the real Ukraine data pack. ----
     // Run with FREENAV_REAL_DATA=/tmp/data/out to enable.
 

@@ -1,0 +1,41 @@
+name: Real regions routing test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  real-regions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATA_URL: https://github.com/Userura/freenav-data/releases/download/data
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Download real regional road graphs
+        run: |
+          mkdir -p real-regions
+          for region in kyiv-oblast zhytomyr rivne; do
+            curl -fsSL -o "real-regions/${region}.fnuag" "${DATA_URL}/${region}.fnuag"
+          done
+          ls -lh real-regions
+
+      - name: Run real regions routing test
+        run: |
+          FREENAV_REAL_REGIONS="$PWD/real-regions" ./gradlew --no-daemon :app:testDebugUnitTest \
+            --tests "ua.freenav.app.offline.OfflineDataTest.realRegionsMergedRouteVariantsAndTruck"
