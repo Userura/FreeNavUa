@@ -27,7 +27,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Download real regional road graphs for the routing test
+        run: |
+          mkdir -p real-regions
+          for region in kyiv-oblast zhytomyr rivne; do
+            curl -fsSL -o "real-regions/${region}.fnuag" "${DATA_URL}/${region}.fnuag"
+          done
+          ls -lh real-regions
+
       - name: Build release APK
+        env:
+          FREENAV_REAL_REGIONS: ${{ github.workspace }}/real-regions
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease -Pabi=arm64-v8a "-PdataUrl=${DATA_URL}"
 
       - name: Upload release APK
