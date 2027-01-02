@@ -381,7 +381,9 @@ abstract class SmokeTestBase {
         if (!mapsLoaded) {
             clickText("Перевірити оновлення")
             waitText("Карта України", 120_000)
-            selectRegions("Київська область", "Житомирська область")
+            // Kyiv city is a separate region: it has the street tiles for the
+            // close-up map over the emulator GPS position.
+            selectRegions("місто Київ", "Київська область", "Житомирська область")
             Thread.sleep(1_500)
             capture("screen-dark-regions.png")
             scrollToText("Завантажити всі файли", down = true)
@@ -408,6 +410,18 @@ abstract class SmokeTestBase {
 
         waitFor(120_000, "GPS position on the dashboard (dark)") {
             hasTextContains("Точність:") || hasTextContains("Позиція: за датчиками")
+        }
+        // Close-up map with streets and labels: center on the GPS point (Kyiv)
+        // and give the slow emulator time to draw the vector tiles and labels.
+        runCatching { clickText("В центр") }
+        Thread.sleep(12_000)
+        capture("screen-dark-streets.png")
+        inLandscape("dark streets") {
+            waitFor(20_000, "dark streets in landscape") {
+                (hasText("Слідувати") || hasText("Слідувати: увімк.")) && hasText("В центр")
+            }
+            Thread.sleep(8_000)
+            capture("screen-dark-landscape-streets.png")
         }
 
         // Offline search for the destination (Zhytomyr region).
