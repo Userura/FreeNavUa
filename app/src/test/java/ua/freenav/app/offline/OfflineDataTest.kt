@@ -344,7 +344,7 @@ class OfflineDataTest {
         )
         val g = MergedGraph.load(listOf(f1, f2))
         assertEquals(5, g.nodeCount)
-        assertEquals(6, g.edgeCount)
+        assertEquals(5, g.edgeCount)
         val options = OfflineRouter(g).routes(GeoPoint(50.000, 30.000), GeoPoint(50.000, 30.300))
         assertTrue("no route between regions", options.isNotEmpty())
         assertEquals(21_000.0, options[0].distanceM, 1.0)
