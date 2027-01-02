@@ -176,9 +176,10 @@ abstract class SmokeTestBase {
     }
 
     /**
-     * Route and headlight reminder: download the search data and the road graph,
-     * find a destination, tap the explicit "Побудувати маршрут" button, start
-     * navigation and check the "Увімкніть фари" reminder and its setting.
+     * Route and headlight reminder: download the search data and the road graph
+     * of one region (Kyiv oblast), find a destination inside it, tap the explicit
+     * "Побудувати маршрут" button, start navigation and check the "Увімкніть фари"
+     * reminder and its setting.
      */
     @Test
     fun test0RouteHeadlightReminder() {
@@ -199,10 +200,11 @@ abstract class SmokeTestBase {
             waitText("Карти та оновлення", 20_000)
             clickText("Перевірити оновлення")
             waitText("Карта України", 120_000)
-            // Download only the Dnipropetrovsk region: Nikopol is there.
-            selectRegion("Дніпропетровська область")
+            // Download only the Kyiv oblast region: the emulator GPS is in Kyiv
+            // and Brovary is inside the same region.
+            selectRegion("Київська область")
 
-            // Search data for Nikopol and the road graph for offline routing.
+            // Search data for Brovary and the regional road graph for routing.
             downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
             downloadFromCard("Дороги для маршрутів", down = false, timeoutMs = 600_000)
             scrollToText("Закрити", down = true)
@@ -215,9 +217,9 @@ abstract class SmokeTestBase {
                 hasTextContains("Точність:") || hasTextContains("Позиція: за датчиками")
             }
 
-            enterSearchText("Нікополь")
+            enterSearchText("Бровари")
             clickText("Знайти")
-            waitFor(240_000, "Nikopol search result with route button") {
+            waitFor(240_000, "Brovary search result with route button") {
                 device.findObjects(By.text("Побудувати маршрут")).any { it.isEnabled }
             }
             Thread.sleep(1_000)
@@ -232,7 +234,7 @@ abstract class SmokeTestBase {
             capture("screen-route-built.png")
 
             clickText("Почати навігацію")
-            waitText("Навігація: Нікополь", 60_000)
+            waitText("Навігація: Бровари", 60_000)
             waitText("Увімкніть фари", 60_000)
             Thread.sleep(1_500)
             capture("screen-headlight-reminder.png")
