@@ -351,6 +351,112 @@ class OfflineDataTest {
     }
 
     @Test
+    fun mergedGraphSupportsVariantsAndTruckAcrossThreeRegions() {
+        // Three neighboring regions A -> B -> C with shared border nodes.
+        // Fast paved route goes north, short slow route goes south and has a dirt
+        // road and a low weak bridge. Both routes cross two region borders.
+        val fa = tempFile("chain-a")
+        writeGraph(
+            fa,
+            listOf(
+                TestNode(50.000, 30.000), // 0 S
+                TestNode(50.000, 30.100), // 1 P
+                TestNode(50.000, 30.200), // 2 B1 border A/B
+                TestNode(50.060, 30.200)  // 3 B2 border A/B
+            ),
+            listOf(
+                TestEdge(0, 1, 7200, 100, kClassPrimary),
+                TestEdge(1, 2, 7200, 100, kClassPrimary),
+                TestEdge(1, 3, 9800, 100, kClassPrimary)
+            ).bidirectional()
+        )
+        val fb = tempFile("chain-b")
+        writeGraph(
+            fb,
+            listOf(
+                TestNode(50.000, 30.200), // 0 B1
+                TestNode(50.060, 30.200), // 1 B2
+                TestNode(50.000, 30.300), // 2 M1
+                TestNode(50.060, 30.300), // 3 M2
+                TestNode(50.000, 30.400), // 4 C1 border B/C
+                TestNode(50.060, 30.400)  // 5 C2 border B/C
+            ),
+            listOf(
+                TestEdge(0, 2, 7200, 60, kClassResidential or kDirt),
+                TestEdge(2, 4, 7200, 60, kClassPrimary, weightT = 10, heightDm = 35),
+                TestEdge(1, 3, 7200, 100, kClassPrimary),
+                TestEdge(3, 5, 7200, 100, kClassPrimary)
+            ).bidirectional()
+        )
+        val fc = tempFile("chain-c")
+        writeGraph(
+            fc,
+            listOf(
+                TestNode(50.000, 30.400), // 0 C1
+                TestNode(50.060, 30.400), // 1 C2
+                TestNode(50.000, 30.500)  // 2 D
+            ),
+            listOf(
+                TestEdge(0, 2, 7200, 60, kClassPrimary),
+                TestEdge(1, 2, 9800, 100, kClassPrimary)
+            ).bidirectional()
+        )
+
+        val g = MergedGraph.load(listOf(fa, fb, fc))
+        assertEquals(13, g.nodeCount)
+        // 9 roads in both directions plus 8 directed border connectors.
+        assertEquals(26, g.edgeCount)
+        val router = OfflineRouter(g)
+        val start = GeoPoint(50.000, 30.000)
+        val goal = GeoPoint(50.000, 30.500)
+        fun hasPoint(option: ua.freenav.app.route.RouteOption, lat: Double, lon: Double): Boolean =
+            option.points.any {
+                kotlin.math.abs(it.lat - lat) < 1e-6 && kotlin.math.abs(it.lon - lon) < 1e-6
+            }
+
+        // Fastest goes north across both borders; shortest goes south.
+        val options = router.routes(start, goal)
+        assertEquals(2, options.size)
+        val fastest = options[0]
+        val shortest = options[1]
+        assertEquals(41_200.0, fastest.distanceM, 1.0)
+        assertEquals(41_200.0 / (100 / 3.6), fastest.durationS, 1.0)
+        assertEquals(36_000.0, shortest.distanceM, 1.0)
+        assertEquals(14_400.0 / (100 / 3.6) + 21_600.0 / (60 / 3.6), shortest.durationS, 1.0)
+        assertTrue(hasPoint(fastest, 50.060, 30.200) && hasPoint(fastest, 50.060, 30.400))
+        assertTrue(hasPoint(shortest, 50.000, 30.200) && hasPoint(shortest, 50.000, 30.400))
+        assertTrue(hasPoint(shortest, 50.000, 30.300))
+
+        // Truck cannot use the dirt road or the low weak bridge: only the north route remains.
+        val truck = router.routes(start, goal, truck = true)
+        assertEquals(1, truck.size)
+        assertEquals(41_200.0, truck[0].distanceM, 1.0)
+        assertTrue(hasPoint(truck[0], 50.060, 30.200) && hasPoint(truck[0], 50.060, 30.400))
+        assertTrue(!hasPoint(truck[0], 50.000, 30.300))
+
+        // Repeated calls reuse the router arrays and must return the same result.
+        val again = router.routes(start, goal)
+        assertEquals(2, again.size)
+        assertEquals(fastest.points, again[0].points)
+        assertEquals(shortest.points, again[1].points)
+        val truckAgain = router.routes(start, goal, truck = true)
+        assertEquals(1, truckAgain.size)
+        assertEquals(truck[0].points, truckAgain[0].points)
+
+        // Reverse direction also crosses all borders and keeps the same variants.
+        val back = router.routes(goal, start)
+        assertEquals(2, back.size)
+        assertEquals(fastest.distanceM, back[0].distanceM, 1.0)
+        assertEquals(shortest.distanceM, back[1].distanceM, 1.0)
+        val truckBack = router.routes(goal, start, truck = true)
+        assertEquals(1, truckBack.size)
+        assertEquals(41_200.0, truckBack[0].distanceM, 1.0)
+    }
+
+    private fun List<TestEdge>.bidirectional(): List<TestEdge> =
+        this + map { TestEdge(it.to, it.from, it.distM, it.speed, it.flags, it.weightT, it.heightDm) }
+
+    @Test
     fun mergedAddressIndexCombinesRegions() {
         fun writeAddresses(
             file: File,
