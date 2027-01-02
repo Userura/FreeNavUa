@@ -291,9 +291,10 @@ abstract class SmokeTestBase {
     }
 
     /**
-     * Dark theme run: the maps are already downloaded by the main flow, so this
-     * test switches the app to the dark theme and drives the navigator again:
-     * search, route, start navigation, air alerts. Screenshots are screen-dark-*.
+     * Dark theme run: works on its own. It switches the app to the dark theme,
+     * downloads the maps and the road graph of two regions if they are missing,
+     * then searches the destination, builds the route, starts navigation and
+     * captures every dark theme screen. Screenshots are screen-dark-*.
      */
     @Test
     fun test2DarkThemeNavigation() {
@@ -340,9 +341,12 @@ abstract class SmokeTestBase {
 
     private fun runDarkFlow() {
         waitFor(90_000, "main screen in dark run") {
-            hasText("Карти: завантажено · керувати") || hasText("Карту України не завантажено")
+            hasText("Карти: завантажено · керувати") ||
+                hasText("Карти: не завантажено · завантажити") ||
+                hasText("Карту України не завантажено")
         }
-        // Switch the app to the dark theme.
+        val mapsLoaded = hasText("Карти: завантажено · керувати")
+        // Switch the app to the dark theme first, so every screen below is dark.
         val settings = device.findObject(By.desc("Налаштування"))
         assertTrue("settings button not found", settings != null)
         settings!!.click()
@@ -361,7 +365,38 @@ abstract class SmokeTestBase {
         Thread.sleep(2_000)
         capture("screen-dark-start.png")
 
-        // Landscape in dark theme: the main screen (dashboard).
+        // Dark maps dialog: show it always, and download the maps of the Kyiv
+        // and Zhytomyr regions when they are not loaded yet, so this test can
+        // run alone on a clean install.
+        if (hasText("Завантажити карти")) {
+            clickText("Завантажити карти")
+        } else if (hasText("Карти: завантажено · керувати")) {
+            clickText("Карти: завантажено · керувати")
+        } else {
+            clickText("Карти: не завантажено · завантажити")
+        }
+        waitText("Карти та оновлення", 20_000)
+        Thread.sleep(1_500)
+        capture("screen-dark-maps-dialog.png")
+        if (!mapsLoaded) {
+            clickText("Перевірити оновлення")
+            waitText("Карта України", 120_000)
+            selectRegions("Київська область", "Житомирська область")
+            Thread.sleep(1_500)
+            capture("screen-dark-regions.png")
+            scrollToText("Завантажити всі файли", down = true)
+            clickText("Завантажити всі файли")
+            waitText("Усі файли завантажено", 700_000)
+            Thread.sleep(1_500)
+            capture("screen-dark-maps-loaded.png")
+        }
+        scrollToText("Закрити", down = true)
+        clickText("Закрити")
+        waitFor(20_000, "maps dialog closed") {
+            device.findObjects(By.text("Карти та оновлення")).isEmpty()
+        }
+
+        // Landscape in dark theme: the main screen (dashboard) with the map.
         inLandscape("dark dashboard") {
             waitFor(20_000, "dark dashboard in landscape") {
                 (hasText("Слідувати") || hasText("Слідувати: увімк.")) && hasText("В центр")
@@ -371,19 +406,19 @@ abstract class SmokeTestBase {
             capture("screen-dark-landscape-dashboard.png")
         }
 
-        // Offline search for the destination.
-        enterSearchText("Нікополь")
+        waitFor(120_000, "GPS position on the dashboard (dark)") {
+            hasTextContains("Точність:") || hasTextContains("Позиція: за датчиками")
+        }
+
+        // Offline search for the destination (Zhytomyr region).
+        enterSearchText("Житомир")
         clickText("Знайти")
-        waitFor(240_000, "Nikopol search result") {
-            device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
+        waitFor(240_000, "Zhytomyr search result with route button") {
+            device.findObjects(By.text("Побудувати маршрут")).any { it.isEnabled }
         }
         Thread.sleep(1_500)
         capture("screen-dark-search.png")
-        val dest = device.findObjects(By.textContains("Нікополь"))
-            .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
-            .minByOrNull { it.visibleBounds.top }
-        assertTrue("Nikopol result not found", dest != null)
-        dest!!.click()
+        clickText("Побудувати маршрут")
         waitText("Почати навігацію", 300_000)
         waitFor(240_000, "route panel alert info in dark theme") {
             hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
@@ -392,15 +427,25 @@ abstract class SmokeTestBase {
         Thread.sleep(1_500)
         capture("screen-dark-route.png")
 
-        // Start navigation and check the alert banner.
+        // Start navigation: instruction panel, speed, headlight reminder and
+        // alert banner in the dark theme.
         clickText("Почати навігацію")
-        waitText("Навігація: Нікополь", 60_000)
+        waitText("Навігація: Житомир", 60_000)
         waitFor(90_000, "route alert status in dark theme") {
             hasText("Ракетна небезпека") || hasText("Повітряна тривога") ||
                 hasText("Тривог на маршруті немає") || hasTextContains("Тривоги недоступні")
         }
+        runCatching { waitText("Увімкніть фари", 20_000) }
         Thread.sleep(2_000)
         capture("screen-dark-nav.png")
+        // Landscape navigation in the dark theme.
+        inLandscape("dark navigation") {
+            waitFor(30_000, "dark landscape navigation") {
+                hasText("Навігація: Житомир") && hasText("Завершити")
+            }
+            Thread.sleep(1_500)
+            capture("screen-dark-landscape-nav.png")
+        }
 
         // Finish the trip, cancel the route and open the extra controls (▼)
         // on the dashboard: position shift, trip log, OBD-II.
@@ -420,20 +465,27 @@ abstract class SmokeTestBase {
         Thread.sleep(2_000)
         capture("screen-dark-more.png")
 
-        // Landscape in dark theme: the route panel must fit the low screen.
-        // The route is built again at the end, so the rotation cannot disturb
-        // the clicks of the trip above.
-        enterSearchText("Нікополь")
-        clickText("Знайти")
-        waitFor(240_000, "Nikopol search result for dark landscape route") {
-            device.findObjects(By.textContains("Нікополь")).any { it.className != "android.widget.EditText" }
+        // Dark settings: the headlight reminder row.
+        val settings2 = device.findObject(By.desc("Налаштування"))
+        assertTrue("settings button not found after trip", settings2 != null)
+        settings2!!.click()
+        waitText("Налаштування", 20_000)
+        scrollToText("Нагадування про фари", down = true)
+        Thread.sleep(1_500)
+        capture("screen-dark-headlight-setting.png")
+        scrollToText("Закрити", down = true)
+        clickText("Закрити")
+        waitFor(20_000, "settings closed after trip") {
+            device.findObjects(By.desc("Налаштування")).isNotEmpty()
         }
-        Thread.sleep(1_000)
-        val dest2 = device.findObjects(By.textContains("Нікополь"))
-            .filter { it.className != "android.widget.EditText" && it.visibleBounds.width() > 0 }
-            .minByOrNull { it.visibleBounds.top }
-        assertTrue("Nikopol result not found", dest2 != null)
-        dest2!!.click()
+
+        // Landscape in dark theme: the route panel must fit the low screen.
+        enterSearchText("Житомир")
+        clickText("Знайти")
+        waitFor(240_000, "Zhytomyr search result for dark landscape route") {
+            device.findObjects(By.text("Побудувати маршрут")).any { it.isEnabled }
+        }
+        clickText("Побудувати маршрут")
         waitText("Почати навігацію", 300_000)
         waitFor(240_000, "route panel alert info in dark theme (landscape step)") {
             hasTextContains("Тривоги:") || hasText("Тривог на маршруті немає") ||
