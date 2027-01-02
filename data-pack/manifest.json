@@ -1396,10 +1396,10 @@
   ],
   "updated": "2026-12-26",
   "app": {
-    "versionCode": 69,
-    "versionName": "0.24.0",
+    "versionCode": 70,
+    "versionName": "0.25.0",
     "file": "FreeNavUa.apk",
-    "size": 32078185,
-    "sha256": "ed6f9374cdb0a40b4fc0442d18dad375bcdebae6ffbc48ab20d0fd6fd4d75cb6"
+    "size": 32094569,
+    "sha256": "94200ca00c96c016b329c26c5750aa34aa6de9e0603675f61698a9f911797855"
   }
 }
