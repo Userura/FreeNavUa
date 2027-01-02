@@ -2779,6 +2779,7 @@ private fun MapsDialog(
                         val st = it.status
                         st is FileStatus.Missing || st is FileStatus.Failed || st is FileStatus.UpdateAvailable
                     }
+                    val downloadingCount = state.files.count { it.status is FileStatus.Downloading }
                     Button(
                         onClick = onDownloadAll,
                         enabled = needCount > 0,
@@ -2789,7 +2790,11 @@ private fun MapsDialog(
                         Text("Завантажити всі файли")
                     }
                     Text(
-                        text = if (needCount > 0) "Залишилось завантажити файлів: $needCount" else "Усі файли завантажено",
+                        text = when {
+                            downloadingCount > 0 -> "Триває завантаження файлів: $downloadingCount"
+                            needCount > 0 -> "Залишилось завантажити файлів: $needCount"
+                            else -> "Усі файли завантажено"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp)
