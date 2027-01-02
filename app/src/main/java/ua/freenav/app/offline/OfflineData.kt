@@ -6,6 +6,10 @@ import java.io.File
 /**
  * Offline data files live in app storage and are downloaded from the data server.
  * Only the style, fonts, sprites and hazards are bundled in the APK.
+ *
+ * Each region has its own files: <region>.pmtiles, <region>.fnuag, <region>.fnuai,
+ * <region>.fnuap and <region>.fnuah. The old all-Ukraine files keep working as the
+ * "all" region (and as a fallback for data downloaded by older app versions).
  */
 object OfflineData {
     const val DIR = "offline"
@@ -14,6 +18,9 @@ object OfflineData {
     const val SEARCH_FILE = "places.fnuai"
     const val POIS_FILE = "pois.fnuap"
     const val ADDRESSES_FILE = "addresses.fnuah"
+    const val ALL_REGION = "all"
+    const val PREFS = "freenav_offline"
+    const val KEY_REGION = "region_id"
     private const val ASSET_MAP_SOURCE = "pmtiles://asset://offline/$MAP_FILE"
     private const val ASSET_SPRITE = "asset://offline/sprites/light"
     private const val ASSET_GLYPHS = "asset://offline/fonts/{fontstack}/{range}.pbf"
@@ -28,28 +35,46 @@ object OfflineData {
 
     private fun file(context: Context, name: String): File = File(File(context.filesDir, DIR), name)
 
-    fun hasGraph(context: Context): Boolean = file(context, GRAPH_FILE).let { it.isFile && it.length() > 0 }
+    /** Region chosen by the user (or by the first GPS fix); empty when not chosen yet. */
+    fun activeRegionId(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_REGION, null).orEmpty()
 
-    fun hasSearch(context: Context): Boolean = file(context, SEARCH_FILE).let { it.isFile && it.length() > 0 }
+    fun setActiveRegionId(context: Context, id: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_REGION, id).apply()
+    }
 
-    fun hasPois(context: Context): Boolean = file(context, POIS_FILE).let { it.isFile && it.length() > 0 }
+    /** Returns the regional file when it is on the device, otherwise the old all-Ukraine file. */
+    private fun dataFile(context: Context, extension: String, legacyName: String): File? {
+        val dir = File(context.filesDir, DIR)
+        val region = activeRegionId(context)
+        if (region.isNotBlank() && region != ALL_REGION) {
+            val regional = File(dir, "$region.$extension")
+            if (regional.isFile && regional.length() > 0) return regional
+        }
+        val legacy = File(dir, legacyName)
+        return if (legacy.isFile && legacy.length() > 0) legacy else null
+    }
 
-    fun hasAddresses(context: Context): Boolean = file(context, ADDRESSES_FILE).let { it.isFile && it.length() > 0 }
+    fun hasGraph(context: Context): Boolean = dataFile(context, "fnuag", GRAPH_FILE) != null
 
-    fun loadGraph(context: Context): OfflineGraph = OfflineGraph.load(file(context, GRAPH_FILE))
+    fun hasSearch(context: Context): Boolean = dataFile(context, "fnuai", SEARCH_FILE) != null
+
+    fun hasPois(context: Context): Boolean = dataFile(context, "fnuap", POIS_FILE) != null
+
+    fun hasAddresses(context: Context): Boolean = dataFile(context, "fnuah", ADDRESSES_FILE) != null
+
+    fun loadGraph(context: Context): OfflineGraph =
+        OfflineGraph.load(dataFile(context, "fnuag", GRAPH_FILE) ?: file(context, GRAPH_FILE))
 
     fun loadSearch(context: Context): OfflineSearch {
-        val pois = if (hasPois(context)) {
-            file(context, POIS_FILE).inputStream().use { OfflineSearch.loadPois(it) }
-        } else {
-            emptyList()
-        }
-        val addresses = if (hasAddresses(context)) {
-            AddressIndex.load(file(context, ADDRESSES_FILE))
-        } else {
-            null
-        }
-        return file(context, SEARCH_FILE).inputStream().use { OfflineSearch.load(it, pois, addresses) }
+        val pois = dataFile(context, "fnuap", POIS_FILE)?.let { f ->
+            f.inputStream().use { OfflineSearch.loadPois(it) }
+        } ?: emptyList()
+        val addresses = dataFile(context, "fnuah", ADDRESSES_FILE)?.let { AddressIndex.load(it) }
+        val searchFile = dataFile(context, "fnuai", SEARCH_FILE) ?: file(context, SEARCH_FILE)
+        return searchFile.inputStream().use { OfflineSearch.load(it, pois, addresses) }
     }
 
     /**
@@ -58,9 +83,9 @@ object OfflineData {
      */
     fun mapStyleUri(context: Context, dark: Boolean = false): String {
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
-        val mapFile = File(dir, MAP_FILE)
+        val mapFile = dataFile(context, "pmtiles", MAP_FILE)
         val target = File(dir, if (dark) STYLE_DARK_FILE else STYLE_FILE)
-        val style = if (mapFile.isFile) {
+        val style = if (mapFile != null) {
             // MapLibre reads sprites and fonts by random access; APK assets fail there,
             // so copy them to app storage and reference them with file:// URLs.
             val sprites = File(dir, SPRITES_DIR)

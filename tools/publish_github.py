@@ -70,8 +70,18 @@ def main():
         sys.exit("repo must be owner/name")
 
     folder = args.dir
-    names = [n for n in ASSET_ORDER if os.path.isfile(os.path.join(folder, n))]
-    if "manifest.json" not in names:
+    # Upload the manifest first, then every data file in the folder (global and
+    # regional), and the APK last. apk_version.txt is only a local helper.
+    all_names = sorted(
+        n for n in os.listdir(folder)
+        if os.path.isfile(os.path.join(folder, n))
+        and not n.startswith(".")
+        and n not in ("manifest.json", "apk_version.txt")
+    )
+    names = ["manifest.json"] + [n for n in all_names if n != "FreeNavUa.apk"]
+    if os.path.isfile(os.path.join(folder, "FreeNavUa.apk")):
+        names.append("FreeNavUa.apk")
+    if not os.path.isfile(os.path.join(folder, "manifest.json")):
         sys.exit(f"missing {os.path.join(folder, 'manifest.json')}")
 
     # Check repository access first: a clear error is better than a failed upload.

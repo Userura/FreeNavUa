@@ -199,6 +199,8 @@ abstract class SmokeTestBase {
             waitText("Карти та оновлення", 20_000)
             clickText("Перевірити оновлення")
             waitText("Карта України", 120_000)
+            // Download only the Dnipropetrovsk region: Nikopol is there.
+            selectRegion("Дніпропетровська область")
 
             // Search data for Nikopol and the road graph for offline routing.
             downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
@@ -514,6 +516,9 @@ abstract class SmokeTestBase {
         waitText("Карти та оновлення", 20_000)
         clickText("Перевірити оновлення")
         waitText("Карта України", 120_000)
+        // The full flow uses all of Ukraine (Kyiv and Nikopol) as the region.
+        selectRegion("Уся Україна")
+        waitText("Карта України", 20_000)
 
         // 3. Download the address search data (12 MB) and wait for the hash check.
         downloadFromCard("Пошук адрес", down = true, timeoutMs = 300_000)
@@ -827,6 +832,27 @@ abstract class SmokeTestBase {
             Thread.sleep(500)
         }
         throw AssertionError("Text '$text' not found to click")
+    }
+
+    /** Opens the region picker in the maps dialog and picks [name]. */
+    private fun selectRegion(name: String) {
+        val picker = device.findObjects(By.text(Pattern.compile("^Регіон:.*")))
+            .firstOrNull { it.isEnabled && it.visibleBounds.width() > 0 }
+        assertTrue("region picker not found", picker != null)
+        picker!!.click()
+        Thread.sleep(800)
+        val pattern = Pattern.compile("^" + Pattern.quote(name) + "( ✓)?$")
+        var node: UiObject2? = null
+        for (attempt in 0 until 10) {
+            node = device.findObjects(By.text(pattern))
+                .firstOrNull { it.visibleBounds.width() > 0 && it.visibleBounds.top >= 0 && it.visibleBounds.bottom <= device.displayHeight }
+            if (node != null) break
+            scrollDialog(down = true)
+            Thread.sleep(500)
+        }
+        assertTrue("region '$name' not found", node != null)
+        node!!.click()
+        Thread.sleep(800)
     }
 
     /** The button with [buttonText] that belongs to the row titled [title]. */

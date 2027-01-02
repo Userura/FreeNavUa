@@ -66,6 +66,46 @@ class OfflineManifestTest {
     }
 
     @Test
+    fun parsesRegionalManifest() {
+        val text = "{\"version\":7,\"files\":[{\"id\":\"map\",\"name\":\"Карта України\",\"file\":\"ukraine.pmtiles\",\"size\":10,\"sha256\":\"$sha\"}]," +
+            "\"regions\":[{\"id\":\"kyiv\",\"name\":\"місто Київ\",\"latMin\":50.2,\"latMax\":50.6,\"lonMin\":30.2,\"lonMax\":30.8," +
+            "\"files\":[{\"id\":\"kyiv.map\",\"name\":\"Карта України\",\"file\":\"kyiv.pmtiles\",\"size\":20,\"sha256\":\"$sha\"}," +
+            "{\"id\":\"kyiv.roads\",\"name\":\"Дороги для маршрутів\",\"file\":\"kyiv.fnuag\",\"size\":30,\"sha256\":\"$sha\"}]}]}"
+        val m = OfflineManifest.parse(text)
+        assertEquals(7, m.version)
+        assertEquals(1, m.files.size)
+        assertEquals(1, m.regions.size)
+        val r = m.regions[0]
+        assertEquals("kyiv", r.id)
+        assertEquals("місто Київ", r.name)
+        assertEquals(2, r.files.size)
+        assertEquals("kyiv.pmtiles", r.files[0].fileName)
+        assertTrue(r.boundsContain(50.45, 30.52))
+        assertTrue(!r.boundsContain(49.84, 24.03))
+        assertEquals(50.4, r.centerLat, 1e-9)
+        assertEquals(30.5, r.centerLon, 1e-9)
+    }
+
+    @Test
+    fun rejectsBadRegionManifests() {
+        val bad = listOf(
+            "{\"regions\":[{\"id\":\"a\",\"name\":\"A\",\"latMin\":50,\"latMax\":49,\"lonMin\":30,\"lonMax\":31," +
+                "\"files\":[{\"id\":\"a.map\",\"name\":\"x\",\"file\":\"a.pmtiles\",\"size\":1,\"sha256\":\"$sha\"}]}]}",
+            "{\"files\":[{\"id\":\"map\",\"name\":\"x\",\"file\":\"a.pmtiles\",\"size\":1,\"sha256\":\"$sha\"}]," +
+                "\"regions\":[{\"id\":\"a\",\"name\":\"A\",\"latMin\":50,\"latMax\":51,\"lonMin\":30,\"lonMax\":31," +
+                "\"files\":[{\"id\":\"map\",\"name\":\"x\",\"file\":\"a.pmtiles\",\"size\":1,\"sha256\":\"$sha\"}]}]}"
+        )
+        for (text in bad) {
+            try {
+                OfflineManifest.parse(text)
+                fail("must reject: $text")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
     fun sha256MatchesKnownValue() {
         assertEquals(
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",

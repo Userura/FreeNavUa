@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "files": [
     {
       "id": "map",
@@ -40,6 +40,1358 @@
       "file": "addresses.fnuah",
       "size": 28547517,
       "sha256": "43526b899e44274fc8e0eb04db49b403d548b1815cf119a944c6f97bcf8a555e"
+    }
+  ],
+  "regions": [
+    {
+      "id": "volyn",
+      "name": "Волинська область",
+      "latMin": 50.2872691,
+      "latMax": 51.9692361,
+      "lonMin": 23.6053661,
+      "lonMax": 26.1072887,
+      "files": [
+        {
+          "id": "volyn.map",
+          "name": "Карта України",
+          "description": "Волинська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "volyn.pmtiles",
+          "size": 24448602,
+          "sha256": "c7a460fe55de094a00f641121c87e7a1626c36c5d09280debc0e24dae3f5b227"
+        },
+        {
+          "id": "volyn.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Волинська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "volyn.fnuag",
+          "size": 8199672,
+          "sha256": "82bb746a5f51938f79ea89306ff37069721c0849ae68c8363c12739933d2c964"
+        },
+        {
+          "id": "volyn.places",
+          "name": "Пошук адрес",
+          "description": "Волинська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "volyn.fnuai",
+          "size": 283972,
+          "sha256": "989d8f67321bf1f1fe72a58efdc24a035ae81a5a3532ae82baadd9cccf05cc92"
+        },
+        {
+          "id": "volyn.pois",
+          "name": "Заклади",
+          "description": "Волинська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "volyn.fnuap",
+          "size": 105445,
+          "sha256": "ecbbc234a522612bbe0fdfcc7478a98ed395c322692167339f0c1f556d6c07fb"
+        },
+        {
+          "id": "volyn.addresses",
+          "name": "Адреси будинків",
+          "description": "Волинська область: точні адреси будинків та номери будинків на карті.",
+          "file": "volyn.fnuah",
+          "size": 230047,
+          "sha256": "fe00efa0115d84a3fd2c1e1de2c8222c249a02fbc6ea9437bcef7eced125e6d8"
+        }
+      ]
+    },
+    {
+      "id": "rivne",
+      "name": "Рівненська область",
+      "latMin": 50.0040519,
+      "latMax": 51.9520541,
+      "lonMin": 25.083805,
+      "lonMax": 27.7346382,
+      "files": [
+        {
+          "id": "rivne.map",
+          "name": "Карта України",
+          "description": "Рівненська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "rivne.pmtiles",
+          "size": 21387454,
+          "sha256": "dca060e68a6f600da2a2522c25e771dd6160911cea470b0dbe4bc72e36ef4fcf"
+        },
+        {
+          "id": "rivne.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Рівненська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "rivne.fnuag",
+          "size": 11657664,
+          "sha256": "5f55d4e8a93a81dc585c9b953bcad6b6308cfeb68deb9d8ffda78edc1f732705"
+        },
+        {
+          "id": "rivne.places",
+          "name": "Пошук адрес",
+          "description": "Рівненська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "rivne.fnuai",
+          "size": 288627,
+          "sha256": "6ad6118ddc83a14ad6eddc0dee5efedeccbff695b3df38b622fecb5e08dca39a"
+        },
+        {
+          "id": "rivne.pois",
+          "name": "Заклади",
+          "description": "Рівненська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "rivne.fnuap",
+          "size": 81588,
+          "sha256": "9be7ed59d096298856ecbbf40f55c352d1247d99dd7d9ef28089397bf8184e6e"
+        },
+        {
+          "id": "rivne.addresses",
+          "name": "Адреси будинків",
+          "description": "Рівненська область: точні адреси будинків та номери будинків на карті.",
+          "file": "rivne.fnuah",
+          "size": 240517,
+          "sha256": "24f41ccec2c60e2c873c15cb95dca56ef5323fd34101ffebec6bac4b5ffbf521"
+        }
+      ]
+    },
+    {
+      "id": "zhytomyr",
+      "name": "Житомирська область",
+      "latMin": 49.5841814,
+      "latMax": 51.6814341,
+      "lonMin": 27.1903088,
+      "lonMax": 29.7352126,
+      "files": [
+        {
+          "id": "zhytomyr.map",
+          "name": "Карта України",
+          "description": "Житомирська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "zhytomyr.pmtiles",
+          "size": 26028763,
+          "sha256": "833e0a75236a8358515d728d0b4ca5dc3b40cc90fef38cdb28060bf784babfd3"
+        },
+        {
+          "id": "zhytomyr.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Житомирська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "zhytomyr.fnuag",
+          "size": 14428272,
+          "sha256": "ec8ccf6df1277342798e85eb0bcc61743d6e786e7f9d25a99e3c386798663437"
+        },
+        {
+          "id": "zhytomyr.places",
+          "name": "Пошук адрес",
+          "description": "Житомирська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "zhytomyr.fnuai",
+          "size": 648598,
+          "sha256": "c30da87dc91edd223cb1e31d3445d74d1697bf3a3d2d97abb28ccbde26531ddd"
+        },
+        {
+          "id": "zhytomyr.pois",
+          "name": "Заклади",
+          "description": "Житомирська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "zhytomyr.fnuap",
+          "size": 117769,
+          "sha256": "e7303a014f5a244e6c15659abf8344b940b04084e0fde2a7804d561503983190"
+        },
+        {
+          "id": "zhytomyr.addresses",
+          "name": "Адреси будинків",
+          "description": "Житомирська область: точні адреси будинків та номери будинків на карті.",
+          "file": "zhytomyr.fnuah",
+          "size": 748127,
+          "sha256": "559398a4e141ce9aebaa9ef4225b0d4cb09203372e7724aa3dfd25f454d416c9"
+        }
+      ]
+    },
+    {
+      "id": "kyiv-oblast",
+      "name": "Київська область",
+      "latMin": 49.1780988,
+      "latMax": 51.5537781,
+      "lonMin": 29.2682606,
+      "lonMax": 32.1610264,
+      "files": [
+        {
+          "id": "kyiv-oblast.map",
+          "name": "Карта України",
+          "description": "Київська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "kyiv-oblast.pmtiles",
+          "size": 36113626,
+          "sha256": "c10653e10ce00a9c47f000a6dcb70d93204d1bc9cf83ad7ab860aa02d6bba310"
+        },
+        {
+          "id": "kyiv-oblast.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Київська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "kyiv-oblast.fnuag",
+          "size": 26878712,
+          "sha256": "a9d781f4d4dc78c316000651d390aba58231deea56b73b9baf0a6e4f0bff1d0e"
+        },
+        {
+          "id": "kyiv-oblast.places",
+          "name": "Пошук адрес",
+          "description": "Київська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "kyiv-oblast.fnuai",
+          "size": 900557,
+          "sha256": "5c5d0bfc35700fe075562f6eeb288ae45f2bee07c7f6016c7ea1fe21041066b8"
+        },
+        {
+          "id": "kyiv-oblast.pois",
+          "name": "Заклади",
+          "description": "Київська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "kyiv-oblast.fnuap",
+          "size": 230164,
+          "sha256": "f9f90e35d2dd79e6a5c89afdb0694b8795567631b3658f40d24b3443d34f76cb"
+        },
+        {
+          "id": "kyiv-oblast.addresses",
+          "name": "Адреси будинків",
+          "description": "Київська область: точні адреси будинків та номери будинків на карті.",
+          "file": "kyiv-oblast.fnuah",
+          "size": 1927879,
+          "sha256": "a2ed1c05343cb5312c5f8ff42b535da31355cc4dee1d19bd3e2ceff49a861519"
+        }
+      ]
+    },
+    {
+      "id": "chernihiv",
+      "name": "Чернігівська область",
+      "latMin": 50.345716,
+      "latMax": 52.3791473,
+      "lonMin": 30.4841514,
+      "lonMax": 33.5000385,
+      "files": [
+        {
+          "id": "chernihiv.map",
+          "name": "Карта України",
+          "description": "Чернігівська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "chernihiv.pmtiles",
+          "size": 24212004,
+          "sha256": "ebd211e58a19a327e87970ffe7f14db4262ad4615ff6eefd65569e7a53469252"
+        },
+        {
+          "id": "chernihiv.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Чернігівська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "chernihiv.fnuag",
+          "size": 16475308,
+          "sha256": "06c7bdb160ed3df0b37a12b250bee40f2c9bdc3bb263342ad965a5f78d54b4e2"
+        },
+        {
+          "id": "chernihiv.places",
+          "name": "Пошук адрес",
+          "description": "Чернігівська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "chernihiv.fnuai",
+          "size": 465019,
+          "sha256": "7a3e1129625987bf8f745c644605628caa0f1783de98960429f5792d02b252f4"
+        },
+        {
+          "id": "chernihiv.pois",
+          "name": "Заклади",
+          "description": "Чернігівська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "chernihiv.fnuap",
+          "size": 67351,
+          "sha256": "dea7eab9a01978ad0036db6c277917b7d78f1df06a9966263653830194bb4094"
+        },
+        {
+          "id": "chernihiv.addresses",
+          "name": "Адреси будинків",
+          "description": "Чернігівська область: точні адреси будинків та номери будинків на карті.",
+          "file": "chernihiv.fnuah",
+          "size": 1367640,
+          "sha256": "c7e258d8873e2b7049d0e7c9c207a2fa1ab1b8cc819de7a4c61f93c8ee7fec5e"
+        }
+      ]
+    },
+    {
+      "id": "sumy",
+      "name": "Сумська область",
+      "latMin": 50.1102415,
+      "latMax": 52.3662955,
+      "lonMin": 32.94372,
+      "lonMax": 35.6926624,
+      "files": [
+        {
+          "id": "sumy.map",
+          "name": "Карта України",
+          "description": "Сумська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "sumy.pmtiles",
+          "size": 25757188,
+          "sha256": "e500516041cbd2d20bd8f17f822e271753c21ea62b2f30154656f4f495c9d03c"
+        },
+        {
+          "id": "sumy.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Сумська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "sumy.fnuag",
+          "size": 12818712,
+          "sha256": "f18f434abf87b2be306b232d13389c16ebb95dfccc9c286af7b97efdf31827b5"
+        },
+        {
+          "id": "sumy.places",
+          "name": "Пошук адрес",
+          "description": "Сумська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "sumy.fnuai",
+          "size": 311997,
+          "sha256": "c34247e4ea1a65ec1ab9d696ddf714caa779876abf0cf0a9d57d0833f0c1af4e"
+        },
+        {
+          "id": "sumy.pois",
+          "name": "Заклади",
+          "description": "Сумська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "sumy.fnuap",
+          "size": 86314,
+          "sha256": "3e670c9f9c76b40ba0a9335417bc928b53e29cec8f236d6433a6c08edbdc49b5"
+        },
+        {
+          "id": "sumy.addresses",
+          "name": "Адреси будинків",
+          "description": "Сумська область: точні адреси будинків та номери будинків на карті.",
+          "file": "sumy.fnuah",
+          "size": 430881,
+          "sha256": "bc28e5745b6c608d34f58b2c507004f7d33f8e40417aa437f9c028e42eee697d"
+        }
+      ]
+    },
+    {
+      "id": "kharkiv",
+      "name": "Харківська область",
+      "latMin": 48.531178,
+      "latMax": 50.4594394,
+      "lonMin": 34.8561234,
+      "lonMax": 38.0936148,
+      "files": [
+        {
+          "id": "kharkiv.map",
+          "name": "Карта України",
+          "description": "Харківська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "kharkiv.pmtiles",
+          "size": 40811519,
+          "sha256": "662aa9d52a41961b6df5cec87775880bed97935f7e60d396cb1d26dee93396a0"
+        },
+        {
+          "id": "kharkiv.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Харківська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "kharkiv.fnuag",
+          "size": 16219792,
+          "sha256": "3638cbbd20313d9bf94182e33917e58c7926f992f9e600eb1363529bb760142f"
+        },
+        {
+          "id": "kharkiv.places",
+          "name": "Пошук адрес",
+          "description": "Харківська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "kharkiv.fnuai",
+          "size": 773018,
+          "sha256": "c9f56ebd69df4262426b224f194a1e309487479b4c2243d28569dfdbb73a9553"
+        },
+        {
+          "id": "kharkiv.pois",
+          "name": "Заклади",
+          "description": "Харківська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "kharkiv.fnuap",
+          "size": 303896,
+          "sha256": "7d5772e2d99a9b4c7ec37290d288588874ef60b026605a289bccb7fb6e21d4e7"
+        },
+        {
+          "id": "kharkiv.addresses",
+          "name": "Адреси будинків",
+          "description": "Харківська область: точні адреси будинків та номери будинків на карті.",
+          "file": "kharkiv.fnuah",
+          "size": 946804,
+          "sha256": "bbf9158e82d6cca55a92d4fb294f2b9d253b3fbb6d8029c7f7958f998b5a8080"
+        }
+      ]
+    },
+    {
+      "id": "luhansk",
+      "name": "Луганська область",
+      "latMin": 47.8250596,
+      "latMax": 50.0881888,
+      "lonMin": 37.8388504,
+      "lonMax": 40.2275801,
+      "files": [
+        {
+          "id": "luhansk.map",
+          "name": "Карта України",
+          "description": "Луганська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "luhansk.pmtiles",
+          "size": 34158951,
+          "sha256": "e271bade421d8134ba072344cbbc6a0cba1c6b131ad916abd06070b418df6b7e"
+        },
+        {
+          "id": "luhansk.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Луганська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "luhansk.fnuag",
+          "size": 11973408,
+          "sha256": "c75b5269bef639cfa454ba10c36a6d6c03c8d2681c01b50fc82068469371b7e4"
+        },
+        {
+          "id": "luhansk.places",
+          "name": "Пошук адрес",
+          "description": "Луганська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "luhansk.fnuai",
+          "size": 274264,
+          "sha256": "e361009a26e6bf8b7c370266e129e91d584a58dd2b4558eeef1907891f063bf6"
+        },
+        {
+          "id": "luhansk.pois",
+          "name": "Заклади",
+          "description": "Луганська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "luhansk.fnuap",
+          "size": 100475,
+          "sha256": "859217a78d947ff5ddf3230d38aa8cda6f470f2b99670d9608f7fbb5da233665"
+        },
+        {
+          "id": "luhansk.addresses",
+          "name": "Адреси будинків",
+          "description": "Луганська область: точні адреси будинків та номери будинків на карті.",
+          "file": "luhansk.fnuah",
+          "size": 1645662,
+          "sha256": "921c20dbed0d57e02c8569a5ea52da08f37808ca94e3237cdf064e24ee4ecfbc"
+        }
+      ]
+    },
+    {
+      "id": "donetsk",
+      "name": "Донецька область",
+      "latMin": 46.6880423,
+      "latMax": 49.2338782,
+      "lonMin": 36.5419522,
+      "lonMax": 39.0914413,
+      "files": [
+        {
+          "id": "donetsk.map",
+          "name": "Карта України",
+          "description": "Донецька область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "donetsk.pmtiles",
+          "size": 35388322,
+          "sha256": "0e00fc1882d15403c769643947a3fce5ebcc84cf7a44d653c0e3f2776b975246"
+        },
+        {
+          "id": "donetsk.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Донецька область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "donetsk.fnuag",
+          "size": 17870676,
+          "sha256": "88ed082ad071418e3a08136465402b1dc00de57b0f04561cdf73446282b4f929"
+        },
+        {
+          "id": "donetsk.places",
+          "name": "Пошук адрес",
+          "description": "Донецька область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "donetsk.fnuai",
+          "size": 909150,
+          "sha256": "126c9cbc044bda5be6d834f3b76ac911129c72256078cc3f4cb1c64e912b7162"
+        },
+        {
+          "id": "donetsk.pois",
+          "name": "Заклади",
+          "description": "Донецька область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "donetsk.fnuap",
+          "size": 269507,
+          "sha256": "3508858af25efb18dc4c19fc46da5afef032e6dea80418f323696f9ae9b3b135"
+        },
+        {
+          "id": "donetsk.addresses",
+          "name": "Адреси будинків",
+          "description": "Донецька область: точні адреси будинків та номери будинків на карті.",
+          "file": "donetsk.fnuah",
+          "size": 4901122,
+          "sha256": "893152049d0d48a509725ce00f2776fbcda7466bdab2f00f5de3bfcdb0354006"
+        }
+      ]
+    },
+    {
+      "id": "zaporizhzhia",
+      "name": "Запорізька область",
+      "latMin": 46.1464862,
+      "latMax": 48.1443499,
+      "lonMin": 34.1394646,
+      "lonMax": 37.24841580000001,
+      "files": [
+        {
+          "id": "zaporizhzhia.map",
+          "name": "Карта України",
+          "description": "Запорізька область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "zaporizhzhia.pmtiles",
+          "size": 24673784,
+          "sha256": "e79aff703b40c4404d44697b2c10d06abc3c95b529eead0e536a9b4f4ce3516f"
+        },
+        {
+          "id": "zaporizhzhia.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Запорізька область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "zaporizhzhia.fnuag",
+          "size": 8502768,
+          "sha256": "8a37c5be4cb6eab0024f6f8727c5f920b965f82dac517eb42c3cef504b1dddd3"
+        },
+        {
+          "id": "zaporizhzhia.places",
+          "name": "Пошук адрес",
+          "description": "Запорізька область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "zaporizhzhia.fnuai",
+          "size": 246437,
+          "sha256": "9531384fda3c2c1b46c1db3a09a3036f58e9d0b1a4a809bb54fd945fe14fa48d"
+        },
+        {
+          "id": "zaporizhzhia.pois",
+          "name": "Заклади",
+          "description": "Запорізька область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "zaporizhzhia.fnuap",
+          "size": 92870,
+          "sha256": "d448239937753f13aba190c6d4b8efb3803940608a84d1ca077a144e07cf4061"
+        },
+        {
+          "id": "zaporizhzhia.addresses",
+          "name": "Адреси будинків",
+          "description": "Запорізька область: точні адреси будинків та номери будинків на карті.",
+          "file": "zaporizhzhia.fnuah",
+          "size": 314442,
+          "sha256": "1db2d894dfe30b4413e876894be1191e3e118fb6f4a32d3a37836a8b78b3a0bc"
+        }
+      ]
+    },
+    {
+      "id": "kherson",
+      "name": "Херсонська область",
+      "latMin": 45.7565682,
+      "latMax": 47.600194,
+      "lonMin": 31.1590964,
+      "lonMax": 35.4680391,
+      "files": [
+        {
+          "id": "kherson.map",
+          "name": "Карта України",
+          "description": "Херсонська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "kherson.pmtiles",
+          "size": 17551127,
+          "sha256": "1a46c6371f568a75d1115fbd44fde79b4e75c9a5eea18545b18d9ede51866466"
+        },
+        {
+          "id": "kherson.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Херсонська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "kherson.fnuag",
+          "size": 6506852,
+          "sha256": "f1598e4739c66ab3c26e89add301a5ae61c016c3fe18a21bc0667cfae9c3e1f7"
+        },
+        {
+          "id": "kherson.places",
+          "name": "Пошук адрес",
+          "description": "Херсонська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "kherson.fnuai",
+          "size": 213455,
+          "sha256": "39da7795d45ae9cb1d07cb2fa4ce7c756b11154540453ef96e5ae670e728d400"
+        },
+        {
+          "id": "kherson.pois",
+          "name": "Заклади",
+          "description": "Херсонська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "kherson.fnuap",
+          "size": 62729,
+          "sha256": "367479475b0400d990d2cf7380f5efd582e33de23b95aa4766ef75346a081fed"
+        },
+        {
+          "id": "kherson.addresses",
+          "name": "Адреси будинків",
+          "description": "Херсонська область: точні адреси будинків та номери будинків на карті.",
+          "file": "kherson.fnuah",
+          "size": 682120,
+          "sha256": "b09af684d63e677dd49f43b346742a6315abe9704b33ee4564239f42a120735f"
+        }
+      ]
+    },
+    {
+      "id": "mykolaiv",
+      "name": "Миколаївська область",
+      "latMin": 46.3532824,
+      "latMax": 48.2322073,
+      "lonMin": 30.2073746,
+      "lonMax": 33.1828442,
+      "files": [
+        {
+          "id": "mykolaiv.map",
+          "name": "Карта України",
+          "description": "Миколаївська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "mykolaiv.pmtiles",
+          "size": 28370944,
+          "sha256": "7eefd8c602f0debec4c4708f43ffc0cf225e5ab121b6888688d6e758079356ce"
+        },
+        {
+          "id": "mykolaiv.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Миколаївська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "mykolaiv.fnuag",
+          "size": 10944860,
+          "sha256": "c3e7b25522adfff7e81a1994fd8cf27fc40044f9bb8a434fa63cf5055a4b0a71"
+        },
+        {
+          "id": "mykolaiv.places",
+          "name": "Пошук адрес",
+          "description": "Миколаївська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "mykolaiv.fnuai",
+          "size": 393281,
+          "sha256": "8038389eeb442411a6e241530314ca354bbce41958ac3da30f6f2bed55ec60dd"
+        },
+        {
+          "id": "mykolaiv.pois",
+          "name": "Заклади",
+          "description": "Миколаївська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "mykolaiv.fnuap",
+          "size": 76400,
+          "sha256": "97324ea60b1d65832e22787f9551d3e3dd4986eed8bbb7befc1a2cff2a7aad28"
+        },
+        {
+          "id": "mykolaiv.addresses",
+          "name": "Адреси будинків",
+          "description": "Миколаївська область: точні адреси будинків та номери будинків на карті.",
+          "file": "mykolaiv.fnuah",
+          "size": 989230,
+          "sha256": "34d7acc8bb197e8eb9ac623f416d1e12998bdf73ab521ba7c639bfe60c13797a"
+        }
+      ]
+    },
+    {
+      "id": "odesa",
+      "name": "Одеська область",
+      "latMin": 45.0531988,
+      "latMax": 48.2339336,
+      "lonMin": 28.2117366,
+      "lonMax": 31.3049776,
+      "files": [
+        {
+          "id": "odesa.map",
+          "name": "Карта України",
+          "description": "Одеська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "odesa.pmtiles",
+          "size": 35023275,
+          "sha256": "99f37b0ce520be7a581785b59825cafe2484f222ffbf325a7e3d38ed98c83c81"
+        },
+        {
+          "id": "odesa.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Одеська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "odesa.fnuag",
+          "size": 17029820,
+          "sha256": "8075afed93a9c75b047ef5791ec8cf632126bb489c39cc26e40b664f6da2cd6c"
+        },
+        {
+          "id": "odesa.places",
+          "name": "Пошук адрес",
+          "description": "Одеська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "odesa.fnuai",
+          "size": 522222,
+          "sha256": "a2ebdd445a059bc501c0be99702b92bca66b8020271a7bd28c11cf5654a8e174"
+        },
+        {
+          "id": "odesa.pois",
+          "name": "Заклади",
+          "description": "Одеська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "odesa.fnuap",
+          "size": 210709,
+          "sha256": "cd5bc8e8b93a6dc64111fdc8f2d9052fd2f684bf94ec5b160d8b673ca20151c6"
+        },
+        {
+          "id": "odesa.addresses",
+          "name": "Адреси будинків",
+          "description": "Одеська область: точні адреси будинків та номери будинків на карті.",
+          "file": "odesa.fnuah",
+          "size": 816245,
+          "sha256": "2265331b541e4afca3919d6d9acb3b7144435e0afce120d2e69d158e9a0f3061"
+        }
+      ]
+    },
+    {
+      "id": "vinnytsia",
+      "name": "Вінницька область",
+      "latMin": 48.0657446,
+      "latMax": 49.8892989,
+      "lonMin": 27.3730454,
+      "lonMax": 30.0207736,
+      "files": [
+        {
+          "id": "vinnytsia.map",
+          "name": "Карта України",
+          "description": "Вінницька область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "vinnytsia.pmtiles",
+          "size": 40114487,
+          "sha256": "04a2a82f2afd68bdfee7c3a9fb979cc611eb25e2412e5a304f801e5b47236fa3"
+        },
+        {
+          "id": "vinnytsia.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Вінницька область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "vinnytsia.fnuag",
+          "size": 23225276,
+          "sha256": "40a058f07df431e57a2c3a2df9e8a8158711dbda8b3a2df896ed45869265f89f"
+        },
+        {
+          "id": "vinnytsia.places",
+          "name": "Пошук адрес",
+          "description": "Вінницька область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "vinnytsia.fnuai",
+          "size": 490648,
+          "sha256": "8331f1a9be3f3825629c47c396b05e7cffb8bc967c146c393de1f3724bb5dc58"
+        },
+        {
+          "id": "vinnytsia.pois",
+          "name": "Заклади",
+          "description": "Вінницька область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "vinnytsia.fnuap",
+          "size": 167455,
+          "sha256": "fc2a07e89dee09dbcde867b24f030d6f746b74cc2c57b429f9022fd24aa9d89b"
+        },
+        {
+          "id": "vinnytsia.addresses",
+          "name": "Адреси будинків",
+          "description": "Вінницька область: точні адреси будинків та номери будинків на карті.",
+          "file": "vinnytsia.fnuah",
+          "size": 730850,
+          "sha256": "01d860fc2aec4b8a8eba0287078b370fcb1ee7ca94fb4880d4c611d3c615123a"
+        }
+      ]
+    },
+    {
+      "id": "khmelnytskyi",
+      "name": "Хмельницька область",
+      "latMin": 48.4512087,
+      "latMax": 50.5945324,
+      "lonMin": 26.1327674,
+      "lonMax": 27.8977743,
+      "files": [
+        {
+          "id": "khmelnytskyi.map",
+          "name": "Карта України",
+          "description": "Хмельницька область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "khmelnytskyi.pmtiles",
+          "size": 26930033,
+          "sha256": "64b1098669627cad69be8875fab9077378dcde4dabce22ecb3166617e741ca16"
+        },
+        {
+          "id": "khmelnytskyi.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Хмельницька область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "khmelnytskyi.fnuag",
+          "size": 20616532,
+          "sha256": "feb45429ca786c205fd7b7051345dcb0e3c2c50be8954d325b587cad20442af7"
+        },
+        {
+          "id": "khmelnytskyi.places",
+          "name": "Пошук адрес",
+          "description": "Хмельницька область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "khmelnytskyi.fnuai",
+          "size": 466984,
+          "sha256": "dda622209234097a9ef1e0c08f8602f8e7accb532a1df66603b7a212fa034308"
+        },
+        {
+          "id": "khmelnytskyi.pois",
+          "name": "Заклади",
+          "description": "Хмельницька область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "khmelnytskyi.fnuap",
+          "size": 134100,
+          "sha256": "9706a9fa551ac48d3eda6ae606f7c360fb0947023f14894078f666289bd35ab6"
+        },
+        {
+          "id": "khmelnytskyi.addresses",
+          "name": "Адреси будинків",
+          "description": "Хмельницька область: точні адреси будинків та номери будинків на карті.",
+          "file": "khmelnytskyi.fnuah",
+          "size": 972163,
+          "sha256": "b6e93f159856e5f51215df7238aaaeebe0d64ec61afd0cd9505c348a39ca6f1a"
+        }
+      ]
+    },
+    {
+      "id": "ternopil",
+      "name": "Тернопільська область",
+      "latMin": 48.5074845,
+      "latMax": 50.2668948,
+      "lonMin": 24.7201601,
+      "lonMax": 26.4433425,
+      "files": [
+        {
+          "id": "ternopil.map",
+          "name": "Карта України",
+          "description": "Тернопільська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "ternopil.pmtiles",
+          "size": 22255566,
+          "sha256": "cd1453c7bcc341cdd64b6c1993c2b2c80ccaaad1a542c60036ed7e129b28f104"
+        },
+        {
+          "id": "ternopil.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Тернопільська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "ternopil.fnuag",
+          "size": 17731068,
+          "sha256": "ff1a4488f21261204f7183577679da7e2f00ed6c07b4e1e910b28e78e6939267"
+        },
+        {
+          "id": "ternopil.places",
+          "name": "Пошук адрес",
+          "description": "Тернопільська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "ternopil.fnuai",
+          "size": 273241,
+          "sha256": "18f44a308298646b7338c6d21113a00347d1ed2e6f078a804c0122beca548f2c"
+        },
+        {
+          "id": "ternopil.pois",
+          "name": "Заклади",
+          "description": "Тернопільська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "ternopil.fnuap",
+          "size": 132287,
+          "sha256": "37bc83a925d5386b846f493e421b1df69fe54b8adad885d164b193614b898bb3"
+        },
+        {
+          "id": "ternopil.addresses",
+          "name": "Адреси будинків",
+          "description": "Тернопільська область: точні адреси будинків та номери будинків на карті.",
+          "file": "ternopil.fnuah",
+          "size": 572874,
+          "sha256": "115ddbcfedfe53227c77d23d681c2aeb0da44c3b4274130aa2f5404d563e96b4"
+        }
+      ]
+    },
+    {
+      "id": "lviv",
+      "name": "Львівська область",
+      "latMin": 48.7182704,
+      "latMax": 50.648883,
+      "lonMin": 22.6408308,
+      "lonMax": 25.4270041,
+      "files": [
+        {
+          "id": "lviv.map",
+          "name": "Карта України",
+          "description": "Львівська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "lviv.pmtiles",
+          "size": 38153529,
+          "sha256": "00e6d228d8a397354c472ac67ff3ffe515d8038ed431d0df750239c4b50c5e0a"
+        },
+        {
+          "id": "lviv.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Львівська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "lviv.fnuag",
+          "size": 23352060,
+          "sha256": "3287afaa101bd0e5a7949eb2178ff4fb0be62b8dcd729a231c4fbc9460180c44"
+        },
+        {
+          "id": "lviv.places",
+          "name": "Пошук адрес",
+          "description": "Львівська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "lviv.fnuai",
+          "size": 682344,
+          "sha256": "e46d67731426f78e43b352189634c73ba6c4a2d1267105cb877827ca9f2e26f1"
+        },
+        {
+          "id": "lviv.pois",
+          "name": "Заклади",
+          "description": "Львівська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "lviv.fnuap",
+          "size": 450179,
+          "sha256": "1a84104c211075aeb41c3dce8498f95d7168a893e29d53f822cdb1f5287342b0"
+        },
+        {
+          "id": "lviv.addresses",
+          "name": "Адреси будинків",
+          "description": "Львівська область: точні адреси будинків та номери будинків на карті.",
+          "file": "lviv.fnuah",
+          "size": 1674188,
+          "sha256": "21ab59d600b678cde450f77b9355d585d2c7a0d625b459a0fba596fc4ed4c325"
+        }
+      ]
+    },
+    {
+      "id": "ivano-frankivsk",
+      "name": "Івано-Франківська область",
+      "latMin": 47.72461,
+      "latMax": 49.5477232,
+      "lonMin": 23.5437047,
+      "lonMax": 25.6530103,
+      "files": [
+        {
+          "id": "ivano-frankivsk.map",
+          "name": "Карта України",
+          "description": "Івано-Франківська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "ivano-frankivsk.pmtiles",
+          "size": 27303191,
+          "sha256": "486f02287d7e4d647682fa5bb6cd3dfe1dffe2d7daad38d62e2ac526a7ce0289"
+        },
+        {
+          "id": "ivano-frankivsk.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Івано-Франківська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "ivano-frankivsk.fnuag",
+          "size": 21151232,
+          "sha256": "e985f30d8a151fdb9dfea394f517d0ff19cf793e5d0732b3c7981dbfe4ab6ced"
+        },
+        {
+          "id": "ivano-frankivsk.places",
+          "name": "Пошук адрес",
+          "description": "Івано-Франківська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "ivano-frankivsk.fnuai",
+          "size": 329225,
+          "sha256": "e69dd022a2e8ee486a672f096d588a79a77045c535ffe42cb2edd7a287f8f543"
+        },
+        {
+          "id": "ivano-frankivsk.pois",
+          "name": "Заклади",
+          "description": "Івано-Франківська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "ivano-frankivsk.fnuap",
+          "size": 235074,
+          "sha256": "bc70253f63d26c32ceeaed10affbef76a3a29d6c898648a41d938ae34a18d212"
+        },
+        {
+          "id": "ivano-frankivsk.addresses",
+          "name": "Адреси будинків",
+          "description": "Івано-Франківська область: точні адреси будинків та номери будинків на карті.",
+          "file": "ivano-frankivsk.fnuah",
+          "size": 521687,
+          "sha256": "e5b8eb1b6f4b8a43edb8b91e259042fabd4e88e73b6b26e8dab8b661dd211883"
+        }
+      ]
+    },
+    {
+      "id": "zakarpattia",
+      "name": "Закарпатська область",
+      "latMin": 47.8974709,
+      "latMax": 49.0973238,
+      "lonMin": 22.137059,
+      "lonMax": 24.6264407,
+      "files": [
+        {
+          "id": "zakarpattia.map",
+          "name": "Карта України",
+          "description": "Закарпатська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "zakarpattia.pmtiles",
+          "size": 29568671,
+          "sha256": "155589ea7daff644c56adf1ac6485a1eb88100e80b168e4bca740595145abaad"
+        },
+        {
+          "id": "zakarpattia.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Закарпатська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "zakarpattia.fnuag",
+          "size": 12632292,
+          "sha256": "0ecbb2750933413658ce075eb03ce485efe695f392e83b36180f9ace1663e423"
+        },
+        {
+          "id": "zakarpattia.places",
+          "name": "Пошук адрес",
+          "description": "Закарпатська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "zakarpattia.fnuai",
+          "size": 314714,
+          "sha256": "a2251cd06d143e30c6bb3d67a9337237bdf437d1140da1f5dd7a6b4e5c47fa10"
+        },
+        {
+          "id": "zakarpattia.pois",
+          "name": "Заклади",
+          "description": "Закарпатська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "zakarpattia.fnuap",
+          "size": 117384,
+          "sha256": "b6c24fe1ad55cdd4de9c186017d709bb60b72407f5c0951fd81083f43dfa9c8b"
+        },
+        {
+          "id": "zakarpattia.addresses",
+          "name": "Адреси будинків",
+          "description": "Закарпатська область: точні адреси будинків та номери будинків на карті.",
+          "file": "zakarpattia.fnuah",
+          "size": 1142040,
+          "sha256": "75211df363e53d5448b68f2d7483827c042458aab0935dabbc465234fae4f34d"
+        }
+      ]
+    },
+    {
+      "id": "chernivtsi",
+      "name": "Чернівецька область",
+      "latMin": 47.7249685,
+      "latMax": 48.6757227,
+      "lonMin": 24.9084453,
+      "lonMax": 27.5332288,
+      "files": [
+        {
+          "id": "chernivtsi.map",
+          "name": "Карта України",
+          "description": "Чернівецька область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "chernivtsi.pmtiles",
+          "size": 20817969,
+          "sha256": "4690fea45bb4fea27284aa772c30732115f739a0bb1bb40a0648d3868173e325"
+        },
+        {
+          "id": "chernivtsi.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Чернівецька область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "chernivtsi.fnuag",
+          "size": 15836988,
+          "sha256": "1d541bb4a4c86bbe4a8d71e6d9aa7ca52e104656b6f4f1ca4e291c4e180af0c4"
+        },
+        {
+          "id": "chernivtsi.places",
+          "name": "Пошук адрес",
+          "description": "Чернівецька область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "chernivtsi.fnuai",
+          "size": 339242,
+          "sha256": "5fe253d910b200a9037015b350f84d455a319784e340ee0fca840595b90e02a9"
+        },
+        {
+          "id": "chernivtsi.pois",
+          "name": "Заклади",
+          "description": "Чернівецька область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "chernivtsi.fnuap",
+          "size": 73347,
+          "sha256": "93094ed5e97e7c7ecb28de5ba0c38a06a170fcf45b9972d1854d90945ddec620"
+        },
+        {
+          "id": "chernivtsi.addresses",
+          "name": "Адреси будинків",
+          "description": "Чернівецька область: точні адреси будинків та номери будинків на карті.",
+          "file": "chernivtsi.fnuah",
+          "size": 341724,
+          "sha256": "d7a07829b6056b5eeb93acc9a15ef1a8913060fcd6c0d261d3da33c4ad36dabb"
+        }
+      ]
+    },
+    {
+      "id": "cherkasy",
+      "name": "Черкаська область",
+      "latMin": 48.452037,
+      "latMax": 50.2285813,
+      "lonMin": 29.605156,
+      "lonMax": 32.8961836,
+      "files": [
+        {
+          "id": "cherkasy.map",
+          "name": "Карта України",
+          "description": "Черкаська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "cherkasy.pmtiles",
+          "size": 32516815,
+          "sha256": "7f26f981add35eadecc9c1f5ad681346d6b16599b291b8393ebd2ad2d0bde452"
+        },
+        {
+          "id": "cherkasy.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Черкаська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "cherkasy.fnuag",
+          "size": 19190072,
+          "sha256": "d5d649077a5ec7def03d4eb2ddf0a3a0ff11a5d1794fe94b48ba16d44d5e0698"
+        },
+        {
+          "id": "cherkasy.places",
+          "name": "Пошук адрес",
+          "description": "Черкаська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "cherkasy.fnuai",
+          "size": 456536,
+          "sha256": "940b30da1d388051714a9da74b3946b198b0e985f698cf65e46cfe8de92bd63f"
+        },
+        {
+          "id": "cherkasy.pois",
+          "name": "Заклади",
+          "description": "Черкаська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "cherkasy.fnuap",
+          "size": 102063,
+          "sha256": "b3926b88d1d09ae65f7143dce8e7057334349be58280724a20545aa1a4428097"
+        },
+        {
+          "id": "cherkasy.addresses",
+          "name": "Адреси будинків",
+          "description": "Черкаська область: точні адреси будинків та номери будинків на карті.",
+          "file": "cherkasy.fnuah",
+          "size": 796601,
+          "sha256": "491b7c8c7ea010d2210d8c2bb485ab7d86c7a5848c9a8738a567c804e5629025"
+        }
+      ]
+    },
+    {
+      "id": "poltava",
+      "name": "Полтавська область",
+      "latMin": 48.7234598,
+      "latMax": 50.5537093,
+      "lonMin": 32.08677,
+      "lonMax": 35.4910775,
+      "files": [
+        {
+          "id": "poltava.map",
+          "name": "Карта України",
+          "description": "Полтавська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "poltava.pmtiles",
+          "size": 28003225,
+          "sha256": "43fbafaedae7042af1c60a7916c107342650fd9de8e2e818d8bfec13fc4a5fe0"
+        },
+        {
+          "id": "poltava.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Полтавська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "poltava.fnuag",
+          "size": 20167716,
+          "sha256": "e0c5f87f7a019ced870384134275cb6b1a5a122b7846e060c2890e111d0b4802"
+        },
+        {
+          "id": "poltava.places",
+          "name": "Пошук адрес",
+          "description": "Полтавська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "poltava.fnuai",
+          "size": 571181,
+          "sha256": "441c2b61585ab50393fdf09e285de43f58e1db4efa769f636ef75b4634c4cc51"
+        },
+        {
+          "id": "poltava.pois",
+          "name": "Заклади",
+          "description": "Полтавська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "poltava.fnuap",
+          "size": 133237,
+          "sha256": "dce30a695f1f1f59945b9e3aaedbab90fa605401b4fb83d064d120d66af178e6"
+        },
+        {
+          "id": "poltava.addresses",
+          "name": "Адреси будинків",
+          "description": "Полтавська область: точні адреси будинків та номери будинків на карті.",
+          "file": "poltava.fnuah",
+          "size": 653438,
+          "sha256": "86f4066a745fb71c5fbb5fc9367f1170ba4d14335af3cd20ed4a6921eae18f36"
+        }
+      ]
+    },
+    {
+      "id": "dnipropetrovsk",
+      "name": "Дніпропетровська область",
+      "latMin": 47.4566155,
+      "latMax": 49.1939422,
+      "lonMin": 32.9595839,
+      "lonMax": 36.9368868,
+      "files": [
+        {
+          "id": "dnipropetrovsk.map",
+          "name": "Карта України",
+          "description": "Дніпропетровська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "dnipropetrovsk.pmtiles",
+          "size": 37167423,
+          "sha256": "e090ee23a1bf544d0d1593957ca56929b796bf16c2d2ffa575f84cd4b6276dc0"
+        },
+        {
+          "id": "dnipropetrovsk.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Дніпропетровська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "dnipropetrovsk.fnuag",
+          "size": 20004804,
+          "sha256": "ce66f7eb3f21b4efa96f4e8daf964b5b9b769186ced73e1f60676757f86947bd"
+        },
+        {
+          "id": "dnipropetrovsk.places",
+          "name": "Пошук адрес",
+          "description": "Дніпропетровська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "dnipropetrovsk.fnuai",
+          "size": 779381,
+          "sha256": "74cff8505ae0ce5a9b88ae56935e63e3f6150ee737e39a2010313c9c48e49df0"
+        },
+        {
+          "id": "dnipropetrovsk.pois",
+          "name": "Заклади",
+          "description": "Дніпропетровська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "dnipropetrovsk.fnuap",
+          "size": 266540,
+          "sha256": "58382e5e4d4d22eefe238f075c688f9d9691d38e087ab9ebcb5481dd84f171b3"
+        },
+        {
+          "id": "dnipropetrovsk.addresses",
+          "name": "Адреси будинків",
+          "description": "Дніпропетровська область: точні адреси будинків та номери будинків на карті.",
+          "file": "dnipropetrovsk.fnuah",
+          "size": 2585287,
+          "sha256": "3ebc0fdf1225c371e1accdbfbb36890f5f54331d1e8a6f77de1cf53fd8e4741c"
+        }
+      ]
+    },
+    {
+      "id": "kirovohrad",
+      "name": "Кіровоградська область",
+      "latMin": 47.7488944,
+      "latMax": 49.2447143,
+      "lonMin": 29.7494658,
+      "lonMax": 33.8943109,
+      "files": [
+        {
+          "id": "kirovohrad.map",
+          "name": "Карта України",
+          "description": "Кіровоградська область: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "kirovohrad.pmtiles",
+          "size": 30350833,
+          "sha256": "0090f8e9693f9a7588029d276edff1159f730890a299038ad9e65b8590349add"
+        },
+        {
+          "id": "kirovohrad.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Кіровоградська область: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "kirovohrad.fnuag",
+          "size": 16440440,
+          "sha256": "08582454a5f649a8d0ed775e963c8d7504cd86ea044ebf20c6a39d605b5eef92"
+        },
+        {
+          "id": "kirovohrad.places",
+          "name": "Пошук адрес",
+          "description": "Кіровоградська область: міста, села та вулиці для офлайн-пошуку.",
+          "file": "kirovohrad.fnuai",
+          "size": 448312,
+          "sha256": "62bb625d7153747c0a970199d7babcbac6f4ff998fe3637a8754266655ba0030"
+        },
+        {
+          "id": "kirovohrad.pois",
+          "name": "Заклади",
+          "description": "Кіровоградська область: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "kirovohrad.fnuap",
+          "size": 84846,
+          "sha256": "ee4efce3faa5f880dc485eb0c241918e9fea45d5003687276d3267e0bfbb0d47"
+        },
+        {
+          "id": "kirovohrad.addresses",
+          "name": "Адреси будинків",
+          "description": "Кіровоградська область: точні адреси будинків та номери будинків на карті.",
+          "file": "kirovohrad.fnuah",
+          "size": 343299,
+          "sha256": "0051ee0fde2eb511ba50476548135514f9b5b7bf311b75a7a70c275247e76fe1"
+        }
+      ]
+    },
+    {
+      "id": "crimea",
+      "name": "Автономна Республіка Крим",
+      "latMin": 44.184598,
+      "latMax": 46.2301515,
+      "lonMin": 32.201579,
+      "lonMax": 36.6815681,
+      "files": [
+        {
+          "id": "crimea.map",
+          "name": "Карта України",
+          "description": "Автономна Республіка Крим: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "crimea.pmtiles",
+          "size": 19567440,
+          "sha256": "f946577302a5e1bd13cd1a3063172cb23659d70516fe089c3e06b7cbe7419b09"
+        },
+        {
+          "id": "crimea.roads",
+          "name": "Дороги для маршрутів",
+          "description": "Автономна Республіка Крим: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "crimea.fnuag",
+          "size": 11173144,
+          "sha256": "b6dc8387eafb39f8a47898486c0ea776c4b0a64323b3e5d4d94358b5c2dc787a"
+        },
+        {
+          "id": "crimea.places",
+          "name": "Пошук адрес",
+          "description": "Автономна Республіка Крим: міста, села та вулиці для офлайн-пошуку.",
+          "file": "crimea.fnuai",
+          "size": 482738,
+          "sha256": "3bf10bdaee559bdafa5831368e56842f261cd9c8af5d2228abc175a0ae043512"
+        },
+        {
+          "id": "crimea.pois",
+          "name": "Заклади",
+          "description": "Автономна Республіка Крим: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "crimea.fnuap",
+          "size": 324666,
+          "sha256": "d84a483c3ec8f3c21e58a7f76bf1019adf0b52e8fab59208e4dc57a33fab6bc7"
+        },
+        {
+          "id": "crimea.addresses",
+          "name": "Адреси будинків",
+          "description": "Автономна Республіка Крим: точні адреси будинків та номери будинків на карті.",
+          "file": "crimea.fnuah",
+          "size": 1540588,
+          "sha256": "00b1efd09ca07afdd4bee5b3bbb85a8e7346ce47deb57791fd6eed424757b01a"
+        }
+      ]
+    },
+    {
+      "id": "kyiv",
+      "name": "місто Київ",
+      "latMin": 50.2132422,
+      "latMax": 50.590833,
+      "lonMin": 30.2363911,
+      "lonMax": 30.8275783,
+      "files": [
+        {
+          "id": "kyiv.map",
+          "name": "Карта України",
+          "description": "місто Київ: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "kyiv.pmtiles",
+          "size": 7479167,
+          "sha256": "2ceeb22ac75bc13d5da16eb5e66a4c11d7b3858290be89f137a93c73d4b96d2d"
+        },
+        {
+          "id": "kyiv.roads",
+          "name": "Дороги для маршрутів",
+          "description": "місто Київ: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "kyiv.fnuag",
+          "size": 6708024,
+          "sha256": "9fa4bf0328d50d3199626a66f828ca4a9211bfc4fa16d3dc0ac0207d6c5b427a"
+        },
+        {
+          "id": "kyiv.places",
+          "name": "Пошук адрес",
+          "description": "місто Київ: міста, села та вулиці для офлайн-пошуку.",
+          "file": "kyiv.fnuai",
+          "size": 168334,
+          "sha256": "3de6f5f7fd3246100326abfce1a8ec05b013f9970a410d40a558045d5573abc5"
+        },
+        {
+          "id": "kyiv.pois",
+          "name": "Заклади",
+          "description": "місто Київ: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "kyiv.fnuap",
+          "size": 552021,
+          "sha256": "37bb0132469e70c37fa55ee5ce13c763c5088e18cd115091447789605cc3f7ce"
+        },
+        {
+          "id": "kyiv.addresses",
+          "name": "Адреси будинків",
+          "description": "місто Київ: точні адреси будинків та номери будинків на карті.",
+          "file": "kyiv.fnuah",
+          "size": 1088593,
+          "sha256": "c436cf9111aeff538cb7cd80cbe92cb97c0d7afc56b18681beffa234e4caabb6"
+        }
+      ]
+    },
+    {
+      "id": "sevastopol",
+      "name": "місто Севастополь",
+      "latMin": 44.1910397,
+      "latMax": 44.9405202,
+      "lonMin": 33.0912003,
+      "lonMax": 33.9262025,
+      "files": [
+        {
+          "id": "sevastopol.map",
+          "name": "Карта України",
+          "description": "місто Севастополь: вулиці, будинки, вода та підписи (масштаб 0–13).",
+          "file": "sevastopol.pmtiles",
+          "size": 3477606,
+          "sha256": "fa72f526ccba8cbbeb10360a5c810c38221373b73427f02844f8ac24078bfb10"
+        },
+        {
+          "id": "sevastopol.roads",
+          "name": "Дороги для маршрутів",
+          "description": "місто Севастополь: граф доріг для офлайн-маршрутизації, включно з вантажівками.",
+          "file": "sevastopol.fnuag",
+          "size": 2418752,
+          "sha256": "6d7f946b9ca930f7e5d9a9cc09fa96533ab4d5d339d1f3564c5673f0ff4a74b2"
+        },
+        {
+          "id": "sevastopol.places",
+          "name": "Пошук адрес",
+          "description": "місто Севастополь: міста, села та вулиці для офлайн-пошуку.",
+          "file": "sevastopol.fnuai",
+          "size": 76248,
+          "sha256": "10e2c5d8d661bc73da333aea0366cf2fdce5b90830126ba57697266ce8880fd9"
+        },
+        {
+          "id": "sevastopol.pois",
+          "name": "Заклади",
+          "description": "місто Севастополь: магазини, аптеки, АЗС, кафе та інші місця для пошуку.",
+          "file": "sevastopol.fnuap",
+          "size": 93431,
+          "sha256": "d5314eb94d78193f1fce01869eaf4e83b2ab4cb31b128805c786bdccb9d6c704"
+        },
+        {
+          "id": "sevastopol.addresses",
+          "name": "Адреси будинків",
+          "description": "місто Севастополь: точні адреси будинків та номери будинків на карті.",
+          "file": "sevastopol.fnuah",
+          "size": 625368,
+          "sha256": "56325a0619e49ed67d8bcd5319030c1c63e1bcf764d2f38ee1d432c4a0d34fed"
+        }
+      ]
     }
   ],
   "updated": "2026-12-26",

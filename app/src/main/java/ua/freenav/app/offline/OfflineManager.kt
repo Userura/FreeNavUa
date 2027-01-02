@@ -58,7 +58,12 @@ data class OfflineUiState(
     /** Date of the map data from the manifest, e.g. "2027-01-01"; empty if unknown. */
     val mapUpdated: String = "",
     /** Changes when the map file changes, so the map reloads its style. */
-    val mapStyleKey: String = "none"
+    val mapStyleKey: String = "none",
+    /** All regions offered by the manifest, including the whole-country set. */
+    val regions: List<OfflineRegion> = emptyList(),
+    /** Region selected for download; empty when the user has not chosen one yet. */
+    val regionId: String = "",
+    val regionName: String = ""
 )
 
 /**
@@ -69,13 +74,16 @@ data class OfflineUiState(
 class OfflineManager(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(OfflineData.PREFS, Context.MODE_PRIVATE)
     private val dataDir = File(context.filesDir, OfflineData.DIR)
     private val updateDir = File(context.filesDir, UPDATE_DIR)
 
     private val jobs = ConcurrentHashMap<String, Job>()
     private val verifiedIds = ConcurrentHashMap.newKeySet<String>()
     private var verifyJob: Job? = null
+
+    @Volatile
+    private var pendingAutoLocation: Pair<Double, Double>? = null
 
     private val _state = MutableStateFlow(OfflineUiState(baseUrl = dataUrl()))
     val state: StateFlow<OfflineUiState> = _state.asStateFlow()
@@ -109,9 +117,71 @@ class OfflineManager(private val context: Context) {
         }
     }
 
+    /** Builds the region list: regional sets plus the old whole-country files. */
+    private fun buildRegions(manifest: OfflineManifest?): List<OfflineRegion> {
+        val list = ArrayList<OfflineRegion>()
+        list.addAll(manifest?.regions.orEmpty())
+        if (manifest != null && manifest.files.isNotEmpty()) {
+            list.add(
+                OfflineRegion(
+                    id = OfflineData.ALL_REGION,
+                    name = "Уся Україна",
+                    latMin = 44.0, latMax = 52.6, lonMin = 21.9, lonMax = 40.5,
+                    files = manifest.files
+                )
+            )
+        }
+        return list
+    }
+
+    private fun hasLegacyFiles(): Boolean {
+        val names = listOf(
+            OfflineData.MAP_FILE, OfflineData.GRAPH_FILE, OfflineData.SEARCH_FILE,
+            OfflineData.POIS_FILE, OfflineData.ADDRESSES_FILE
+        )
+        return names.any { name -> File(dataDir, name).let { it.isFile && it.length() > 0 } }
+    }
+
+    private fun pickRegion(regions: List<OfflineRegion>, lat: Double, lon: Double): OfflineRegion? {
+        val candidates = regions.filter { it.id != OfflineData.ALL_REGION }
+        if (candidates.isEmpty()) return null
+        val inside = candidates.filter { it.boundsContain(lat, lon) }
+        val pool = if (inside.isNotEmpty()) inside else candidates
+        return pool.minByOrNull { r ->
+            val dLat = r.centerLat - lat
+            val dLon = (r.centerLon - lon) * kotlin.math.cos(Math.toRadians(lat))
+            dLat * dLat + dLon * dLon
+        }
+    }
+
     /** Applies a manifest to the state and keeps running downloads and the app APK state. */
     private fun updateManifest(s: OfflineUiState, base: String, manifest: OfflineManifest?): OfflineUiState {
-        val files = manifest?.files.orEmpty().map { info ->
+        val regions = buildRegions(manifest)
+        var chosen = prefs.getString(OfflineData.KEY_REGION, null)
+        if (chosen == null && hasLegacyFiles() && regions.any { it.id == OfflineData.ALL_REGION }) {
+            // Files from an older app version stay visible as the whole-country set.
+            chosen = OfflineData.ALL_REGION
+            prefs.edit().putString(OfflineData.KEY_REGION, chosen).apply()
+        }
+        val pending = pendingAutoLocation
+        if (chosen == null && pending != null) {
+            val pick = pickRegion(regions, pending.first, pending.second)
+            if (pick != null) {
+                chosen = pick.id
+                pendingAutoLocation = null
+                prefs.edit().putString(OfflineData.KEY_REGION, chosen).apply()
+            }
+        }
+        var active = regions.find { it.id == chosen }
+        if (active == null && chosen == null) {
+            // Before the first GPS fix show a default region, but do not save it:
+            // the first fix still selects the real region of the user.
+            active = regions.find { it.id == "kyiv" }
+                ?: regions.firstOrNull { it.id != OfflineData.ALL_REGION }
+        } else if (active == null && s.regionId.isNotBlank()) {
+            active = regions.find { it.id == s.regionId }
+        }
+        val files = active?.files.orEmpty().map { info ->
             val prev = s.files.find { it.info.id == info.id }?.status
             val status = if (prev is FileStatus.Downloading && jobs.containsKey(info.id)) prev else localStatus(info)
             OfflineFileUi(info, status)
@@ -122,7 +192,36 @@ class OfflineManager(private val context: Context) {
             s.appDownload is FileStatus.Downloading && jobs.containsKey(APP_JOB) -> s.appDownload
             else -> downloadedApp(newerApp)
         }
-        return updateMap(s.copy(baseUrl = base, manifest = manifest, files = files, appUpdate = newerApp, appDownload = appDownload, mapUpdated = manifest?.updated.orEmpty()))
+        return updateMap(
+            s.copy(
+                baseUrl = base, manifest = manifest, files = files, appUpdate = newerApp,
+                appDownload = appDownload, mapUpdated = manifest?.updated.orEmpty(),
+                regions = regions, regionId = active?.id.orEmpty(), regionName = active?.name.orEmpty()
+            )
+        )
+    }
+
+    /** Selects the region whose files are shown and used on the map. */
+    fun selectRegion(id: String) {
+        val region = _state.value.regions.find { it.id == id } ?: return
+        if (_state.value.regionId == region.id) return
+        prefs.edit().putString(OfflineData.KEY_REGION, id).apply()
+        pendingAutoLocation = null
+        val manifest = readCachedManifest() ?: _state.value.manifest
+        _state.update { s -> updateManifest(s, dataUrl(), manifest) }
+        verifyAll()
+        onFilesChanged?.invoke()
+    }
+
+    /** Selects the region for the first GPS fix; never overrides a saved choice. */
+    fun selectRegionForLocation(lat: Double, lon: Double) {
+        if (prefs.getString(OfflineData.KEY_REGION, null) != null) return
+        val pick = pickRegion(_state.value.regions, lat, lon)
+        if (pick == null) {
+            pendingAutoLocation = lat to lon
+            return
+        }
+        selectRegion(pick.id)
     }
 
     private fun localStatus(info: DataFile): FileStatus {
@@ -388,11 +487,26 @@ class OfflineManager(private val context: Context) {
     }
 
     private fun updateMap(s: OfflineUiState): OfflineUiState {
-        val mapFile = File(dataDir, OfflineData.MAP_FILE)
-        val sha = prefs.getString(KEY_SHA + MAP_ID, null)
-        val size = prefs.getLong(KEY_SIZE + MAP_ID, -1L)
-        val ready = sha != null && mapFile.isFile && mapFile.length() == size
-        return s.copy(mapReady = ready, mapStyleKey = if (ready) sha else "none")
+        // The map of the selected region, or the old whole-country map.
+        val mapInfo = s.files.firstOrNull { it.info.fileName.endsWith(".pmtiles") }
+            ?: if (s.regionId.isBlank()) s.manifest?.files?.firstOrNull { it.fileName.endsWith(".pmtiles") } else null
+        val mapFile = if (mapInfo != null) File(dataDir, mapInfo.fileName) else File(dataDir, OfflineData.MAP_FILE)
+        val keyId = mapInfo?.id ?: MAP_ID
+        val sha = prefs.getString(KEY_SHA + keyId, null)
+        val size = prefs.getLong(KEY_SIZE + keyId, -1L)
+        var ready = sha != null && mapFile.isFile && mapFile.length() == size && mapFile.length() > 0
+        var key = if (ready) (if (mapInfo != null) s.regionId + ":" + sha else "legacy:" + sha) else "none"
+        if (!ready) {
+            // Older downloaded files still work when the selected region is not downloaded yet.
+            val legacyFile = File(dataDir, OfflineData.MAP_FILE)
+            val legacySha = prefs.getString(KEY_SHA + MAP_ID, null)
+            val legacySize = prefs.getLong(KEY_SIZE + MAP_ID, -1L)
+            if (legacySha != null && legacyFile.isFile && legacyFile.length() == legacySize && legacyFile.length() > 0) {
+                ready = true
+                key = "legacy:" + legacySha
+            }
+        }
+        return s.copy(mapReady = ready, mapStyleKey = key)
     }
 
     // ---- App update ----
@@ -512,7 +626,6 @@ class OfflineManager(private val context: Context) {
     }
 
     companion object {
-        private const val PREFS = "freenav_offline"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_MANIFEST = "cached_manifest"
         private const val KEY_SHA = "sha_"

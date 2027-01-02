@@ -161,6 +161,7 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     private val tripLock = Any()
 
     private var started = false
+    private var autoRegionChecked = false
 
     init {
         viewModelScope.launch {
@@ -177,6 +178,11 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
                     tracker?.onPosition(gps, System.currentTimeMillis(), s.speedMps * 3.6)
                 }
                 if (pos != null) {
+                    if (!autoRegionChecked) {
+                        autoRegionChecked = true
+                        // A new user gets the region of the first GPS fix; a saved choice stays.
+                        offline.selectRegionForLocation(pos.lat, pos.lon)
+                    }
                     if (_routeState.value.navigating) handleGuidance(pos)
                     updateNearbyHazards(pos)
                 }
@@ -270,6 +276,9 @@ class NavViewModel(application: Application) : AndroidViewModel(application) {
     fun setDataUrl(url: String) = offline.setBaseUrl(url)
 
     fun checkUpdates() = offline.checkUpdates()
+
+    /** Switches the region whose map, roads and search files are used. */
+    fun selectRegion(id: String) = offline.selectRegion(id)
 
     fun downloadFile(id: String) = offline.download(id)
 

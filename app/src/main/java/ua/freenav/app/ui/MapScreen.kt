@@ -1236,6 +1236,7 @@ fun MapScreen(viewModel: NavViewModel = viewModel()) {
                 state = mapsState,
                 onCheck = viewModel::checkUpdates,
                 onSetUrl = viewModel::setDataUrl,
+                onSelectRegion = viewModel::selectRegion,
                 onDownload = viewModel::downloadFile,
                 onCancel = viewModel::cancelDownload,
                 onVerify = viewModel::verifyFile,
@@ -1425,7 +1426,8 @@ private fun SettingsDialog(
                         Text(
                             text = if (mapsState.mapReady) {
                                 "Карту України завантажено" +
-                                    if (mapsState.mapUpdated.isNotBlank()) " · від ${formatMapDate(mapsState.mapUpdated)}" else ""
+                                    (if (mapsState.regionName.isNotBlank()) " · ${mapsState.regionName}" else "") +
+                                    (if (mapsState.mapUpdated.isNotBlank()) " · від ${formatMapDate(mapsState.mapUpdated)}" else "")
                             } else {
                                 "Карту України не завантажено"
                             },
@@ -2624,6 +2626,7 @@ private fun MapsDialog(
     state: OfflineUiState,
     onCheck: () -> Unit,
     onSetUrl: (String) -> Unit,
+    onSelectRegion: (String) -> Unit,
     onDownload: (String) -> Unit,
     onCancel: (String) -> Unit,
     onVerify: (String) -> Unit,
@@ -2634,6 +2637,7 @@ private fun MapsDialog(
 ) {
     var editServer by remember { mutableStateOf(false) }
     var serverText by remember(state.baseUrl) { mutableStateOf(state.baseUrl) }
+    var regionsOpen by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2649,10 +2653,73 @@ private fun MapsDialog(
         text = {
             BlurBehind()
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text("Регіон карти", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "Можна завантажити лише свій регіон або всю Україну. Інші регіони не займають пам'ять.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { regionsOpen = !regionsOpen }
+                        .testTag("region_picker_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Регіон: ${state.regionName.ifBlank { "не вибрано" }}",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = if (state.regionId.isNotBlank()) "Показано файли цього регіону" else "Натисніть, щоб вибрати регіон",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(if (regionsOpen) "▲" else "▼")
+                    }
+                }
+                if (regionsOpen) {
+                    state.regions.forEach { region ->
+                        val selected = region.id == state.regionId
+                        Surface(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onSelectRegion(region.id)
+                                    regionsOpen = false
+                                }
+                                .testTag("region_${region.id}"),
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
+                            }
+                        ) {
+                            Text(
+                                text = if (selected) region.name + " ✓" else region.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = "Офлайн-карта, дороги та пошук завантажуються один раз. Потім додаток працює без інтернету.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 Button(
                     onClick = onCheck,
@@ -2673,7 +2740,11 @@ private fun MapsDialog(
                 }
                 if (state.files.isEmpty() && !state.checking) {
                     Text(
-                        text = "Натисніть «Перевірити оновлення», щоб отримати список файлів.",
+                        text = if (state.regions.isNotEmpty()) {
+                            "Оберіть регіон, щоб побачити файли для завантаження."
+                        } else {
+                            "Натисніть «Перевірити оновлення», щоб отримати список файлів."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp)

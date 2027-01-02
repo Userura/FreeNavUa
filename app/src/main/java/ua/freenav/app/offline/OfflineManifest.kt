@@ -20,15 +20,38 @@ data class AppUpdate(
 )
 
 /**
- * manifest.json from the data server: the list of offline files and an optional app update.
- * Parsed with a small built-in JSON reader so the logic can be tested without Android.
+ * One download region (an oblast, Kyiv, Sevastopol, Crimea, or the whole country).
+ * The files are downloaded separately, so the user can keep only the region needed.
+ */
+data class OfflineRegion(
+    val id: String,
+    val name: String,
+    val latMin: Double,
+    val latMax: Double,
+    val lonMin: Double,
+    val lonMax: Double,
+    val files: List<DataFile>
+) {
+    val centerLat: Double get() = (latMin + latMax) / 2.0
+    val centerLon: Double get() = (lonMin + lonMax) / 2.0
+
+    fun boundsContain(lat: Double, lon: Double): Boolean =
+        lat in latMin..latMax && lon in lonMin..lonMax
+}
+
+/**
+ * manifest.json from the data server: the list of offline files, optional regions
+ * and an optional app update. Parsed with a small built-in JSON reader so the
+ * logic can be tested without Android.
  */
 data class OfflineManifest(
     val version: Int,
     val files: List<DataFile>,
     val app: AppUpdate?,
     /** Date of the map data on the server, e.g. "2027-01-01"; empty if unknown. */
-    val updated: String = ""
+    val updated: String = "",
+    /** Regional data sets. Empty for old manifests with only global files. */
+    val regions: List<OfflineRegion> = emptyList()
 ) {
     companion object {
         private val SHA_RE = Regex("^[0-9a-f]{64}$")
@@ -39,21 +62,40 @@ data class OfflineManifest(
                 ?: throw IllegalArgumentException("Некоректний список файлів")
             val version = (root["version"] as? Double)?.toInt() ?: 1
             val rawFiles = root["files"] as? List<*>
-                ?: throw IllegalArgumentException("У списку немає файлів")
-            val files = rawFiles.map { item ->
-                val o = item as? Map<*, *> ?: throw IllegalArgumentException("Некоректний опис файлу")
-                DataFile(
+            val files = rawFiles?.let { parseFiles(it, "У списку немає файлів") }.orEmpty()
+            val rawRegions = root["regions"] as? List<*>
+            val regions = rawRegions?.map { item ->
+                val o = item as? Map<*, *> ?: throw IllegalArgumentException("Некоректний опис регіону")
+                val regionFilesRaw = o["files"] as? List<*>
+                    ?: throw IllegalArgumentException("У регіоні немає файлів")
+                val regionFiles = parseFiles(regionFilesRaw, "У регіоні немає файлів")
+                val latMin = requireNumber(o, "latMin")
+                val latMax = requireNumber(o, "latMax")
+                val lonMin = requireNumber(o, "lonMin")
+                val lonMax = requireNumber(o, "lonMax")
+                if (latMin >= latMax || lonMin >= lonMax) {
+                    throw IllegalArgumentException("Некоректні межі регіону")
+                }
+                OfflineRegion(
                     id = requireString(o, "id"),
                     name = requireString(o, "name"),
-                    description = (o["description"] as? String).orEmpty(),
-                    fileName = requireFileName(o),
-                    sizeBytes = requireSize(o, "size"),
-                    sha256 = requireSha(o, "sha256")
+                    latMin = latMin,
+                    latMax = latMax,
+                    lonMin = lonMin,
+                    lonMax = lonMax,
+                    files = regionFiles
                 )
+            }.orEmpty()
+            if (files.isEmpty() && regions.isEmpty()) {
+                throw IllegalArgumentException("У списку немає файлів")
             }
-            if (files.isEmpty()) throw IllegalArgumentException("У списку немає файлів")
-            require(files.map { it.id }.distinct().size == files.size) { "Повторюються id файлів" }
-            require(files.map { it.fileName }.distinct().size == files.size) { "Повторюються назви файлів" }
+            if (regions.map { it.id }.distinct().size != regions.size) {
+                throw IllegalArgumentException("Повторюються id регіонів")
+            }
+            val allFileIds = files.map { it.id } + regions.flatMap { r -> r.files.map { it.id } }
+            require(allFileIds.distinct().size == allFileIds.size) { "Повторюються id файлів" }
+            val allFileNames = files.map { it.fileName } + regions.flatMap { r -> r.files.map { it.fileName } }
+            require(allFileNames.distinct().size == allFileNames.size) { "Повторюються назви файлів" }
             val app = (root["app"] as? Map<*, *>)?.let { o ->
                 AppUpdate(
                     versionCode = requireSize(o, "versionCode").toInt(),
@@ -64,12 +106,33 @@ data class OfflineManifest(
                 )
             }
             val updated = (root["updated"] as? String).orEmpty().trim()
-            return OfflineManifest(version, files, app, updated)
+            return OfflineManifest(version, files, app, updated, regions)
+        }
+
+        private fun parseFiles(raw: List<*>, emptyMessage: String): List<DataFile> {
+            val files = raw.map { item ->
+                val o = item as? Map<*, *> ?: throw IllegalArgumentException("Некоректний опис файлу")
+                DataFile(
+                    id = requireString(o, "id"),
+                    name = requireString(o, "name"),
+                    description = (o["description"] as? String).orEmpty(),
+                    fileName = requireFileName(o),
+                    sizeBytes = requireSize(o, "size"),
+                    sha256 = requireSha(o, "sha256")
+                )
+            }
+            if (files.isEmpty()) throw IllegalArgumentException(emptyMessage)
+            require(files.map { it.id }.distinct().size == files.size) { "Повторюються id файлів" }
+            require(files.map { it.fileName }.distinct().size == files.size) { "Повторюються назви файлів" }
+            return files
         }
 
         private fun requireString(o: Map<*, *>, key: String): String =
             (o[key] as? String)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: throw IllegalArgumentException("У списку немає поля «$key»")
+
+        private fun requireNumber(o: Map<*, *>, key: String): Double =
+            (o[key] as? Double) ?: throw IllegalArgumentException("Некоректне поле «$key»")
 
         private fun requireSize(o: Map<*, *>, key: String): Long {
             val v = (o[key] as? Double)?.toLong()
